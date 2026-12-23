@@ -1,0 +1,257 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../app_state.dart';
+import '../format.dart';
+import '../rust/api/types.dart';
+import 'copy_form.dart';
+import 'project_view.dart';
+import 'settings_dialog.dart';
+
+class HomePage extends StatelessWidget {
+  const HomePage({super.key, required this.state});
+
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true): () => showCopyForm(context, state),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          body: ListenableBuilder(
+            listenable: state,
+            builder: (context, _) {
+              final selected = state.selected;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(width: 330, child: _Sidebar(state: state)),
+                  const VerticalDivider(width: 1),
+                  Expanded(
+                    child: selected == null
+                        ? _Welcome(state: state)
+                        : ProjectView(key: ValueKey(selected.id), state: state, project: selected),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Sidebar extends StatelessWidget {
+  const _Sidebar({required this.state});
+
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      color: scheme.surfaceContainerLow,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 12, 12),
+            child: Row(
+              children: [
+                Icon(Icons.inventory_2_outlined, color: scheme.primary),
+                const SizedBox(width: 10),
+                Text('Sitestow', style: theme.textTheme.titleLarge),
+                const Spacer(),
+                IconButton(
+                  tooltip: 'Settings',
+                  icon: const Icon(Icons.settings_outlined),
+                  onPressed: () => showSettingsDialog(context, state),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+              onPressed: () => showCopyForm(context, state),
+              icon: const Icon(Icons.add),
+              label: const Text('New copy'),
+            ),
+          ),
+          Expanded(
+            child: state.projects.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text('Your website copies will be listed here.',
+                        textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant)),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                    itemCount: state.projects.length,
+                    itemBuilder: (context, i) => _ProjectTile(state: state, project: state.projects[i]),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProjectTile extends StatelessWidget {
+  const _ProjectTile({required this.state, required this.project});
+
+  final AppState state;
+  final ProjectInfo project;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final live = state.progress[project.id];
+    final st = state.stateOf(project);
+    final running = isBusy(st);
+    final selected = state.selectedId == project.id;
+
+    String line;
+    if (running && live != null) {
+      line = st == ProjectState.building
+          ? 'Linking pages…'
+          : '${plural(live.pages, 'page')} · ${formatSpeed(live.speedBps)}';
+    } else {
+      final when = formatWhen(project.lastRunAt);
+      line = switch (st) {
+        ProjectState.notStarted => 'Not started',
+        ProjectState.stopped => 'Paused · ${plural(project.pages, 'page')}',
+        ProjectState.failed => 'Failed',
+        _ => '${plural(project.pages, 'page')} · ${formatBytes(project.bytes)}${when.isEmpty ? '' : ' · $when'}',
+      };
+    }
+    double? fraction;
+    if (running && live != null && live.files + live.queued > 0) {
+      fraction = live.files / (live.files + live.queued);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Material(
+        color: selected ? scheme.secondaryContainer : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => state.select(project.id),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            child: Row(
+              children: [
+                SiteIcon(project: project, size: 38),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(project.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall),
+                      const SizedBox(height: 2),
+                      Text(line, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                              color: st == ProjectState.failed ? scheme.error : scheme.onSurfaceVariant)),
+                      if (running) ...[
+                        const SizedBox(height: 6),
+                        LinearProgressIndicator(value: fraction, minHeight: 3),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Welcome extends StatefulWidget {
+  const _Welcome({required this.state});
+
+  final AppState state;
+
+  @override
+  State<_Welcome> createState() => _WelcomeState();
+}
+
+class _WelcomeState extends State<_Welcome> {
+  final _url = TextEditingController();
+
+  @override
+  void dispose() {
+    _url.dispose();
+    super.dispose();
+  }
+
+  void _go() => showCopyForm(context, widget.state, initialUrl: _url.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.travel_explore, size: 64, color: scheme.primary),
+              const SizedBox(height: 16),
+              Text('Copy a website to read offline', style: theme.textTheme.headlineSmall, textAlign: TextAlign.center),
+              const SizedBox(height: 8),
+              Text(
+                'Sitestow saves a site’s pages, images and styles to your computer and links them together, '
+                'so you can browse it without an internet connection, keep an archive, or update it later.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _url,
+                      decoration: const InputDecoration(
+                        hintText: 'https://example.com',
+                        prefixIcon: Icon(Icons.language),
+                        border: OutlineInputBorder(),
+                      ),
+                      onSubmitted: (_) => _go(),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  FilledButton(
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 54)),
+                    onPressed: _go,
+                    child: const Text('Next'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Copy only sites you have the right to copy, and keep the speed gentle on small sites.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
