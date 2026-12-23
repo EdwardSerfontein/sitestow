@@ -26,6 +26,15 @@ pub enum SpeedMode {
     Fast,
 }
 
+/// How often a copy refreshes itself from the site (while Sitestow is open).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UpdateSchedule {
+    Never,
+    Daily,
+    Weekly,
+    Monthly,
+}
+
 /// Everything a copy can be told. The defaults copy a whole site politely.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -55,6 +64,12 @@ pub struct CopySettings {
     /// Your own rules, one per entry: `-*/forum/*` skips, `+*.example.org/*` includes.
     /// The last rule that matches decides.
     pub rules: Vec<String>,
+    /// Browser mode: open each page in Microsoft Edge (or Chrome) and save it as the
+    /// browser shows it after the site's scripts have run. For sites built with JavaScript.
+    pub render_scripts: bool,
+    /// Keep the earlier version of every file an update replaces.
+    pub keep_versions: bool,
+    pub auto_update: UpdateSchedule,
 }
 
 impl Default for CopySettings {
@@ -72,6 +87,9 @@ impl Default for CopySettings {
             use_sitemap: false,
             browser_identity: false,
             rules: Vec::new(),
+            render_scripts: false,
+            keep_versions: true,
+            auto_update: UpdateSchedule::Never,
         }
     }
 }
@@ -108,6 +126,8 @@ pub struct ProjectInfo {
     pub settings: CopySettings,
     /// Saved site icon, when the site has one.
     pub icon_path: Option<String>,
+    /// A sign-in is kept for this copy.
+    pub signed_in: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -162,8 +182,46 @@ pub struct ChangeReport {
     pub unchanged: u32,
     pub gone: u32,
     pub added_examples: Vec<String>,
-    pub changed_examples: Vec<String>,
+    pub changed_files: Vec<ChangedFile>,
     pub gone_examples: Vec<String>,
+    /// When the update ran (seconds since 1970).
+    pub when: Option<i64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ChangedFile {
+    pub url: String,
+    pub is_page: bool,
+    /// The version from before the update was kept and can be opened.
+    pub has_old_version: bool,
+}
+
+/// What changed in a page's text between the kept earlier version and now.
+#[derive(Debug, Clone)]
+pub struct PageDiff {
+    pub url: String,
+    pub title: String,
+    pub pieces: Vec<DiffPiece>,
+    pub added_words: u32,
+    pub removed_words: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct DiffPiece {
+    /// 0 = unchanged, 1 = added, 2 = removed.
+    pub kind: i32,
+    pub text: String,
+}
+
+/// A page found by searching copies. In `snippet`, U+E000 and U+E001 mark the matched words.
+#[derive(Debug, Clone)]
+pub struct SearchHit {
+    pub project_id: i64,
+    pub project_name: String,
+    pub url: String,
+    pub local_path: String,
+    pub title: String,
+    pub snippet: String,
 }
 
 #[derive(Debug, Clone)]
@@ -171,6 +229,8 @@ pub struct ProjectDetails {
     pub problems: Vec<Problem>,
     pub skipped: Vec<SkipGroup>,
     pub changes: Option<ChangeReport>,
+    /// Advice worth showing, e.g. that the site seems to need browser mode.
+    pub hint: Option<String>,
 }
 
 /// What the new-copy form shows while you type an address.
@@ -189,4 +249,6 @@ pub struct AppSettings {
     pub base_folder: String,
     pub notify_on_finish: bool,
     pub default_speed: SpeedMode,
+    /// Start Sitestow (minimized) when Windows starts, so scheduled updates run.
+    pub start_with_windows: bool,
 }

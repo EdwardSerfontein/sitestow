@@ -8,11 +8,13 @@ use std::sync::{Arc, Mutex, OnceLock};
 use anyhow::Result;
 use url::Url;
 
+use super::browser::{self, SignIn};
 use super::crawler::{self, Job, RunMode};
 use super::registry::{self, Registry};
 use super::scope;
-use super::store::Store;
-use super::util::folder_name;
+use super::search;
+use super::store::{self, Store};
+use super::util::{folder_name, now_secs};
 use crate::api::types::*;
 
 type Listener = Arc<dyn Fn(CopyProgress) + Send + Sync>;
@@ -21,6 +23,7 @@ pub struct Manager {
     reg: Mutex<Registry>,
     running: Mutex<HashMap<i64, Arc<AtomicBool>>>,
     listener: Mutex<Option<Listener>>,
+    sign_in: Mutex<Option<SignIn>>,
 }
 
 static MANAGER: OnceLock<Manager> = OnceLock::new();
@@ -31,10 +34,12 @@ pub fn get() -> Result<&'static Manager> {
     }
     let reg = Registry::open(&registry::data_dir())?;
     reg.settle_interrupted()?;
+    browser::clean_leftovers();
     let _ = MANAGER.set(Manager {
         reg: Mutex::new(reg),
         running: Mutex::new(HashMap::new()),
         listener: Mutex::new(None),
+        sign_in: Mutex::new(None),
     });
     Ok(MANAGER.get().unwrap())
 }
@@ -147,6 +152,11 @@ impl Manager {
     }
 
     pub fn save_settings(&self, s: &AppSettings) -> Result<()> {
+        let before = self.settings();
+        if before.start_with_windows != s.start_with_windows {
+            super::util::set_autostart(s.start_with_windows)
+                .map_err(|e| anyhow::anyhow!("Couldn't change starting with Windows: {e}"))?;
+        }
         self.reg.lock().unwrap().save_app_settings(s)
     }
 
@@ -319,10 +329,14 @@ impl Manager {
         self.reg.lock().unwrap().delete(id)
     }
 
+    fn folder(&self, id: i64) -> Result<PathBuf> {
+        self.reg.lock().unwrap().folder_of(id).ok_or_else(|| anyhow::anyhow!("That copy no longer exists"))
+    }
+
     pub fn details(&self, id: i64) -> Result<ProjectDetails> {
-        let folder = self.reg.lock().unwrap().folder_of(id).ok_or_else(|| anyhow::anyhow!("That copy no longer exists"))?;
+        let folder = self.folder(id)?;
         if !folder.join(".sitestow").exists() {
-            return Ok(ProjectDetails { problems: Vec::new(), skipped: Vec::new(), changes: None });
+            return Ok(ProjectDetails { problems: Vec::new(), skipped: Vec::new(), changes: None, hint: None });
         }
         let st = Store::open(&folder)?;
         let problems = st
@@ -337,17 +351,206 @@ impl Manager {
             .collect();
         let changes = st.meta("last_update_run").and_then(|r| r.parse::<i64>().ok()).map(|run| {
             let [same, added, changed, gone] = st.changes(run, 30);
+            let versions = store::versions_dir(&folder, run);
+            let changed_files = st
+                .changed_files(run, 60)
+                .into_iter()
+                .map(|(url, is_page)| {
+                    let has_old_version = st.saved_row(&url).is_some_and(|(local, _, _, _)| versions.join(local).is_file());
+                    ChangedFile { url, is_page, has_old_version }
+                })
+                .collect();
             ChangeReport {
                 unchanged: same.0,
                 added: added.0,
                 changed: changed.0,
                 gone: gone.0,
                 added_examples: added.1,
-                changed_examples: changed.1,
+                changed_files,
                 gone_examples: gone.1,
+                when: st.meta(&format!("run_date_{run}")).and_then(|d| d.parse().ok()),
             }
         });
-        Ok(ProjectDetails { problems, skipped, changes })
+        let project = self.reg.lock().unwrap().get(id)?;
+        let hint = (st.meta("hint_scripts").as_deref() == Some("1") && !project.settings.render_scripts).then(|| {
+            let browser = browser::name().unwrap_or("a browser");
+            format!(
+                "This site seems to build its pages with JavaScript, so the copy may look empty. \
+                 Turn on browser mode in Settings: Sitestow then opens each page in {browser} and saves what it shows."
+            )
+        });
+        Ok(ProjectDetails { problems, skipped, changes, hint })
+    }
+
+    // ------------------------------------------------------------------ search
+
+    /// Search the saved pages of one copy, or of all of them. An empty search lists the
+    /// copy's pages by title.
+    pub fn search(&self, query: &str, project: Option<i64>, limit: u32) -> Result<Vec<SearchHit>> {
+        let projects = match project {
+            Some(id) => vec![self.reg.lock().unwrap().get(id)?],
+            None => self.reg.lock().unwrap().list()?,
+        };
+        let fts = search::fts_query(query);
+        let mut hits: Vec<(f64, SearchHit)> = Vec::new();
+        for p in projects {
+            let folder = PathBuf::from(&p.folder);
+            if !folder.join(".sitestow").exists() || (self.is_running(p.id) && project.is_none()) {
+                continue;
+            }
+            let Ok(st) = Store::open(&folder) else { continue };
+            if crawler::ensure_index(&st).is_err() {
+                continue;
+            }
+            let found = match &fts {
+                Some(q) => st.search(q, limit),
+                None if project.is_some() => st.list_pages(limit),
+                None => Ok(Vec::new()),
+            };
+            for h in found.unwrap_or_default() {
+                hits.push((
+                    h.rank,
+                    SearchHit {
+                        project_id: p.id,
+                        project_name: p.name.clone(),
+                        url: h.url,
+                        local_path: h.local,
+                        title: h.title,
+                        snippet: h.snippet.replace('\n', " "),
+                    },
+                ));
+            }
+        }
+        if fts.is_some() {
+            hits.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        }
+        Ok(hits.into_iter().take(limit as usize).map(|(_, h)| h).collect())
+    }
+
+    /// The local address of one saved file (or of the version an update replaced).
+    pub fn file_url(&self, id: i64, local: &str, old_version: bool) -> Result<String> {
+        let folder = self.folder(id)?;
+        let port = super::server::ensure_started(lookup_folder)?;
+        let escaped: Vec<String> = local.split('/').map(super::names::escape_segment).collect();
+        if old_version {
+            let st = Store::open(&folder)?;
+            let run = st.meta("last_update_run").ok_or_else(|| anyhow::anyhow!("This copy hasn't been updated yet"))?;
+            Ok(format!("http://127.0.0.1:{port}/{id}/{}{run}/{}", super::server::OLD_PREFIX, escaped.join("/")))
+        } else {
+            Ok(format!("http://127.0.0.1:{port}/{id}/{}", escaped.join("/")))
+        }
+    }
+
+    /// The saved file of an address, for opening it.
+    pub fn local_of_url(&self, id: i64, url: &str) -> Result<String> {
+        let st = Store::open(&self.folder(id)?)?;
+        st.saved_row(url).map(|r| r.0).ok_or_else(|| anyhow::anyhow!("That address isn't in the copy"))
+    }
+
+    /// Word-by-word changes of a page between the version an update replaced and now.
+    pub fn page_diff(&self, id: i64, url: &str) -> Result<PageDiff> {
+        let folder = self.folder(id)?;
+        let st = Store::open(&folder)?;
+        let run: i64 = st
+            .meta("last_update_run")
+            .and_then(|r| r.parse().ok())
+            .ok_or_else(|| anyhow::anyhow!("This copy hasn't been updated yet"))?;
+        let (local, is_page, _, _) = st.saved_row(url).ok_or_else(|| anyhow::anyhow!("That address isn't in the copy"))?;
+        if !is_page {
+            anyhow::bail!("Changes can be shown for pages only");
+        }
+        let old = std::fs::read(store::versions_dir(&folder, run).join(&local))
+            .map_err(|_| anyhow::anyhow!("The earlier version of this page wasn't kept"))?;
+        let new = std::fs::read(folder.join(&local))?;
+        let (_, old_text) = search::page_text(&old, super::links::html_encoding("", &old));
+        let (title, new_text) = search::page_text(&new, super::links::html_encoding("", &new));
+        let pieces = search::trim_unchanged(search::diff_words(&old_text, &new_text), 160);
+        let count = |k: i32| pieces.iter().filter(|p| p.kind == k).map(|p| p.text.split_whitespace().count() as u32).sum();
+        Ok(PageDiff {
+            url: url.to_string(),
+            title,
+            added_words: count(1),
+            removed_words: count(2),
+            pieces: pieces.into_iter().map(|p| DiffPiece { kind: p.kind, text: p.text }).collect(),
+        })
+    }
+
+    pub fn export_warc(&self, id: i64, dest: &Path) -> Result<u64> {
+        let project = self.reg.lock().unwrap().get(id)?;
+        super::archive::export_warc(Path::new(&project.folder), &project.name, dest)
+    }
+
+    // ------------------------------------------------------------------ sign-in
+
+    /// Open a browser window at the site for the user to sign in.
+    pub fn sign_in_start(&self, id: i64) -> Result<()> {
+        let project = self.reg.lock().unwrap().get(id)?;
+        let url = project.start_urls.first().cloned().unwrap_or_default();
+        let mut slot = self.sign_in.lock().unwrap();
+        if let Some(old) = slot.take() {
+            let _ = old.finish();
+        }
+        *slot = Some(SignIn::start(id, &url)?);
+        Ok(())
+    }
+
+    /// Keep the sign-in from the browser window and close it. Returns how many cookies the
+    /// site set.
+    pub fn sign_in_finish(&self, id: i64) -> Result<u32> {
+        let session = self.sign_in.lock().unwrap().take().ok_or_else(|| anyhow::anyhow!("No sign-in window is open"))?;
+        if session.project_id != id {
+            let _ = session.finish();
+            anyhow::bail!("The sign-in window was for another copy");
+        }
+        let project = self.reg.lock().unwrap().get(id)?;
+        let hosts: Vec<String> = project
+            .start_urls
+            .iter()
+            .filter_map(|u| Url::parse(u).ok()?.host_str().map(|h| h.to_string()))
+            .collect();
+        let cookies: Vec<browser::Cookie> = session.finish().into_iter().filter(|c| c.belongs_to(&hosts)).collect();
+        if cookies.is_empty() {
+            anyhow::bail!("The site didn't keep a sign-in. Sign in again and click Done while the window is still open.");
+        }
+        browser::save_cookies(Path::new(&project.folder), &cookies)?;
+        Ok(cookies.len() as u32)
+    }
+
+    pub fn sign_in_cancel(&self) {
+        if let Some(s) = self.sign_in.lock().unwrap().take() {
+            let _ = s.finish();
+        }
+    }
+
+    pub fn forget_sign_in(&self, id: i64) -> Result<()> {
+        browser::forget_cookies(&self.folder(id)?);
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------ schedules
+
+    /// Start the scheduled updates that are due. Returns the copies started.
+    pub fn run_due_updates(&'static self) -> Result<Vec<i64>> {
+        let now = now_secs();
+        let mut started = Vec::new();
+        for p in self.list()? {
+            let every = match p.settings.auto_update {
+                UpdateSchedule::Never => continue,
+                UpdateSchedule::Daily => 86_400,
+                UpdateSchedule::Weekly => 7 * 86_400,
+                UpdateSchedule::Monthly => 30 * 86_400,
+            };
+            if p.state != ProjectState::Complete || self.is_running(p.id) {
+                continue;
+            }
+            let last = p.last_run_at.unwrap_or(p.created_at);
+            // A little slack so "daily" doesn't drift later each day.
+            if now - last >= every - 600 {
+                self.start(p.id, RunMode::Update)?;
+                started.push(p.id);
+            }
+        }
+        Ok(started)
     }
 
     /// The address to browse a copy at, served from this computer.

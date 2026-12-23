@@ -18,12 +18,14 @@ use reqwest::blocking::Client;
 use reqwest::header;
 use url::Url;
 
+use super::browser::{self, Browser};
 use super::links::{self, LinkKind};
 use super::names::{self, ContentClass};
 use super::robots::Robots;
 use super::scope::{Scope, Verdict};
+use super::search;
 use super::store::{self, DoneRecord, Store, Task};
-use super::util::{fnv64, human_size};
+use super::util::{fnv64, human_size, now_secs};
 use crate::api::types::{CopyProgress, CopySettings, ProjectState, SavedFile, SpeedMode};
 
 pub const AGENT_NAME: &str = "Sitestow";
@@ -78,11 +80,12 @@ fn pace(speed: SpeedMode) -> (usize, Duration) {
 
 enum Body {
     Memory(Vec<u8>),
-    File(PathBuf, u64, u64), // path, size, hash
+    File(PathBuf, u64), // path, size
 }
 
 enum Fetched {
-    Ok { status: u16, mime: String, etag: Option<String>, modified: Option<String>, body: Body },
+    /// `hash` is of the bytes the server sent, even when a browser rendered the page.
+    Ok { status: u16, mime: String, etag: Option<String>, modified: Option<String>, body: Body, hash: u64, rendered: bool },
     NotModified,
     Redirect { status: u16, location: String },
     Http { status: u16 },
@@ -100,6 +103,9 @@ struct Shared {
     tmp: PathBuf,
     received: AtomicU64,
     stop: Arc<AtomicBool>,
+    /// Browser mode's browser, when it is on and one could be started.
+    browser: Option<Browser>,
+    render_problem: Mutex<Option<String>>,
 }
 
 fn host_of(url: &Url) -> String {
@@ -265,16 +271,41 @@ fn fetch(shared: &Shared, task: &Task) -> Fetched {
             }
         }
     }
+    let mut mime = mime;
+    let mut rendered = false;
     let body = match file {
         Some(mut f) => {
             if f.flush().is_err() {
                 return Fetched::Network("Couldn't write the file".into());
             }
-            Body::File(tmp_path, size, hash_state)
+            Body::File(tmp_path, size)
         }
-        None => Body::Memory(mem),
+        None => {
+            if class == ContentClass::Html {
+                if let Some(b) = &shared.browser {
+                    match b.render(url.as_str(), Some(BROWSER_UA), &shared.stop) {
+                        Ok(html) => {
+                            mem = html.into_bytes();
+                            mime = "text/html; charset=utf-8".into();
+                            rendered = true;
+                        }
+                        Err(e) => {
+                            if shared.stop.load(Ordering::Relaxed) {
+                                return Fetched::Stopped;
+                            }
+                            // Keep the page as the server sent it.
+                            let mut p = shared.render_problem.lock().unwrap();
+                            if p.is_none() {
+                                *p = Some(format!("{e:#}"));
+                            }
+                        }
+                    }
+                }
+            }
+            Body::Memory(mem)
+        }
     };
-    Fetched::Ok { status, mime, etag, modified, body }
+    Fetched::Ok { status, mime, etag, modified, body, hash: hash_state, rendered }
 }
 
 fn short(s: &str) -> String {
@@ -314,17 +345,24 @@ pub fn http_reason(status: u16) -> String {
     }
 }
 
-fn build_client(s: &CopySettings) -> Result<Client> {
+fn build_client(s: &CopySettings, cookies: &[browser::Cookie]) -> Result<Client> {
     let mut headers = header::HeaderMap::new();
     headers.insert(
         header::ACCEPT,
         header::HeaderValue::from_static("text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"),
     );
     headers.insert(header::ACCEPT_LANGUAGE, header::HeaderValue::from_static("en-US,en;q=0.9"));
+    let jar = Arc::new(reqwest::cookie::Jar::default());
+    for c in cookies {
+        let (cookie, url) = c.for_jar();
+        if let Ok(u) = Url::parse(&url) {
+            jar.add_cookie_str(&cookie, &u);
+        }
+    }
     Ok(Client::builder()
         .user_agent(user_agent(s))
         .default_headers(headers)
-        .cookie_store(true)
+        .cookie_provider(jar)
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(20))
         .timeout(Duration::from_secs(120))
@@ -423,6 +461,19 @@ impl Run<'_> {
         Ok((local, path))
     }
 
+    /// A start page with almost no words but scripts is probably built by JavaScript:
+    /// remember to suggest browser mode.
+    fn check_scripted(&self, bytes: &[u8], enc: &'static encoding_rs::Encoding) {
+        let lower_has_script = bytes.windows(7).any(|w| w.eq_ignore_ascii_case(b"<script"));
+        if !lower_has_script {
+            return;
+        }
+        let (_, text) = search::page_text(bytes, enc);
+        if text.chars().filter(|c| c.is_alphanumeric()).count() < 120 {
+            let _ = self.store.set_meta("hint_scripts", "1");
+        }
+    }
+
     fn change_for(&self, task: &Task, hash: u64) -> i64 {
         if self.mode != RunMode::Update || !task.had_local {
             return store::CHANGE_ADDED;
@@ -439,17 +490,31 @@ impl Run<'_> {
             Fetched::Stopped => {
                 // Still queued in the database; the next run picks it up.
             }
-            Fetched::Ok { status, mime, etag, modified, body } => {
+            Fetched::Ok { status, mime, etag, modified, body, hash, rendered } => {
                 self.counts.queued = self.counts.queued.saturating_sub(1);
                 let class = names::classify(&mime);
                 let (local, path) = self.place(&task, &url, &mime)?;
                 let is_page = class == ContentClass::Html;
-                let (size, hash, raw) = match body {
+                let change = self.change_for(&task, hash);
+                if change == store::CHANGE_CHANGED && self.job.settings.keep_versions && path.is_file() {
+                    // Keep what the copy showed before this update.
+                    let old = store::versions_dir(&self.job.folder, self.run).join(&local);
+                    if let Some(dir) = old.parent() {
+                        let _ = std::fs::create_dir_all(dir);
+                    }
+                    if std::fs::rename(&path, &old).is_err() {
+                        let _ = std::fs::copy(&path, &old);
+                    }
+                }
+                let (size, raw) = match body {
                     Body::Memory(bytes) => {
                         let found = match class {
                             ContentClass::Html => {
                                 let enc = links::html_encoding(&mime, &bytes);
-                                links::process_html(&bytes, &url, enc, None).0
+                                if task.depth == 0 && !rendered && !self.job.settings.render_scripts {
+                                    self.check_scripted(&bytes, enc);
+                                }
+                                links::process_html_with(&bytes, &url, enc, None, rendered).0
                             }
                             ContentClass::Css => links::process_css(&bytes, &url, None).0,
                             _ => Vec::new(),
@@ -463,18 +528,17 @@ impl Run<'_> {
                             self.consider(&f.url, f.kind, depth, Some((task.id, &task.url)))?;
                         }
                         self.store.commit();
-                        (bytes.len() as u64, fnv64(&bytes), Some(bytes))
+                        (bytes.len() as u64, Some(bytes))
                     }
-                    Body::File(tmp, size, hash) => {
+                    Body::File(tmp, size) => {
                         let _ = std::fs::remove_file(&path);
                         if std::fs::rename(&tmp, &path).is_err() {
                             std::fs::copy(&tmp, &path).with_context(|| format!("saving {local}"))?;
                             let _ = std::fs::remove_file(&tmp);
                         }
-                        (size, hash, None)
+                        (size, None)
                     }
                 };
-                let change = self.change_for(&task, hash);
                 self.store.mark_done(
                     task.id,
                     &DoneRecord {
@@ -489,6 +553,7 @@ impl Run<'_> {
                         change,
                         run: self.run,
                         is_page,
+                        rendered,
                     },
                 )?;
                 self.counts.files += 1;
@@ -611,9 +676,44 @@ pub fn run(job: &Job, mode: RunMode, report: &dyn Fn(CopyProgress)) -> Result<Ou
     if mode == RunMode::Update {
         store.reset_for_update()?;
         store.set_meta("last_update_run", &run_no.to_string())?;
+        store.set_meta(&format!("run_date_{run_no}"), &now_secs().to_string())?;
+    }
+    if s.render_scripts {
+        let _ = store.set_meta("hint_scripts", "");
+    }
+    // Browser mode turned on or off: pages must be fetched in full again to be saved the
+    // new way, even where the site says they haven't changed.
+    let render_mode = if s.render_scripts { "1" } else { "0" };
+    if store.meta("render_mode").as_deref().unwrap_or("0") != render_mode {
+        store.forget_page_validators()?;
+        store.set_meta("render_mode", render_mode)?;
     }
 
-    let client = build_client(s)?;
+    // A sign-in kept for this copy.
+    let hosts: Vec<String> = starts.iter().filter_map(|u| u.host_str().map(|h| h.to_string())).collect();
+    let cookies: Vec<browser::Cookie> =
+        browser::saved_cookies(&job.folder).into_iter().filter(|c| c.belongs_to(&hosts)).collect();
+
+    let mut render_problem = None;
+    let browser = if s.render_scripts {
+        report(progress_bare(job, ProjectState::Copying, "Starting the browser…"));
+        match Browser::launch(true, None) {
+            Ok(b) => {
+                if let Err(e) = b.set_cookies(&cookies) {
+                    render_problem = Some(format!("The sign-in couldn't be given to the browser ({e:#})"));
+                }
+                Some(b)
+            }
+            Err(e) => {
+                render_problem = Some(format!("{e:#}"));
+                None
+            }
+        }
+    } else {
+        None
+    };
+
+    let client = build_client(s, &cookies)?;
     let shared = Arc::new(Shared {
         client,
         robots: Mutex::new(HashMap::new()),
@@ -622,6 +722,8 @@ pub fn run(job: &Job, mode: RunMode, report: &dyn Fn(CopyProgress)) -> Result<Ou
         tmp: tmp.clone(),
         received: AtomicU64::new(0),
         stop: job.stop.clone(),
+        browser,
+        render_problem: Mutex::new(render_problem),
     });
 
     let mut r = Run {
@@ -858,6 +960,10 @@ pub fn run(job: &Job, mode: RunMode, report: &dyn Fn(CopyProgress)) -> Result<Ou
     })?;
 
     let _ = std::fs::remove_dir_all(&tmp);
+    if let Some(b) = &shared.browser {
+        b.close();
+    }
+    let render_note = shared.render_problem.lock().unwrap().clone();
     r.counts = r.store.counts();
     let took = format_duration(started.elapsed());
     let (state, message) = if !r.note.is_empty() {
@@ -875,12 +981,36 @@ pub fn run(job: &Job, mode: RunMode, report: &dyn Fn(CopyProgress)) -> Result<Ou
     } else {
         (ProjectState::Complete, format!("Copied in {took}"))
     };
+    let message = match render_note {
+        Some(n) if s.render_scripts => format!("{message}. Browser mode: {n}; some pages were saved as the site sent them."),
+        _ => message,
+    };
     r.store.set_meta("state", &format!("{state:?}"))?;
     r.store.set_meta("message", &message)?;
     let mut done = progress(job, &r, state, 0, started, Vec::new(), message.clone());
     done.queued = r.counts.queued;
     report(done);
     Ok(Outcome { state, message })
+}
+
+fn progress_bare(job: &Job, state: ProjectState, message: &str) -> CopyProgress {
+    CopyProgress {
+        project_id: job.project_id,
+        state,
+        pages: 0,
+        files: 0,
+        queued: 0,
+        failed: 0,
+        skipped: 0,
+        bytes: 0,
+        speed_bps: 0,
+        elapsed_secs: 0,
+        active: Vec::new(),
+        recent: Vec::new(),
+        message: message.into(),
+        build_done: 0,
+        build_total: 0,
+    }
 }
 
 fn progress(job: &Job, r: &Run, state: ProjectState, speed: u64, started: Instant, active: Vec<String>, message: String) -> CopyProgress {
@@ -920,29 +1050,57 @@ pub fn build(job: &Job, store: &Store, report: &dyn Fn(u32, u32)) -> Result<()> 
     let map = store.url_map()?;
     let ids = store.buildable()?;
     let total = ids.len() as u32;
+    store.begin();
+    store.clear_index()?;
     for (i, id) in ids.into_iter().enumerate() {
         if i % 25 == 0 {
             report(i as u32, total);
         }
-        let Ok((url, local, mime, raw)) = store.original(id) else { continue };
-        let Ok(page_url) = Url::parse(&url) else { continue };
-        let resolve = |u: &str| map.get(u).map(|target| names::relative_link(&local, target));
-        let out = match names::classify(&mime) {
+        let Ok(o) = store.original(id) else { continue };
+        let Ok(page_url) = Url::parse(&o.url) else { continue };
+        let local = &o.local;
+        let resolve = |u: &str| map.get(u).map(|target| names::relative_link(local, target));
+        let out = match names::classify(&o.mime) {
             ContentClass::Html => {
-                let enc = links::html_encoding(&mime, &raw);
-                let out = links::process_html(&raw, &page_url, enc, Some(&resolve)).1;
+                let enc = links::html_encoding(&o.mime, &o.bytes);
+                let out = links::process_html_with(&o.bytes, &page_url, enc, Some(&resolve), o.rendered).1;
+                let (title, text) = search::page_text(&o.bytes, enc);
+                let _ = store.index_page(&o.url, local, &title, &text);
                 declare_charset(out, enc.name())
             }
-            ContentClass::Css => links::process_css(&raw, &page_url, Some(&resolve)).1,
+            ContentClass::Css => links::process_css(&o.bytes, &page_url, Some(&resolve)).1,
             _ => continue,
         };
-        let path = job.folder.join(&local);
+        let path = job.folder.join(local);
         if let Err(e) = std::fs::write(&path, out) {
+            store.commit();
             anyhow::bail!("Couldn't save {local}: {e}");
         }
     }
+    store.set_meta("index_version", "1")?;
+    store.commit();
     report(total, total);
     write_front_page(job, &map)?;
+    Ok(())
+}
+
+/// Build the search index of a copy made before Sitestow could search.
+pub fn ensure_index(store: &Store) -> Result<()> {
+    if store.meta("index_version").is_some() {
+        return Ok(());
+    }
+    store.begin();
+    store.clear_index()?;
+    for id in store.buildable()? {
+        let Ok(o) = store.original(id) else { continue };
+        if names::classify(&o.mime) == ContentClass::Html {
+            let enc = links::html_encoding(&o.mime, &o.bytes);
+            let (title, text) = search::page_text(&o.bytes, enc);
+            let _ = store.index_page(&o.url, &o.local, &title, &text);
+        }
+    }
+    store.set_meta("index_version", "1")?;
+    store.commit();
     Ok(())
 }
 

@@ -70,11 +70,51 @@ pub struct DoneRecord<'a> {
     pub change: i64,
     pub run: i64,
     pub is_page: bool,
+    pub rendered: bool,
 }
 
 pub fn state_dir(folder: &Path) -> PathBuf {
     folder.join(".sitestow")
 }
+
+/// Where the versions an update replaced are kept: `.sitestow/versions/<run>/<file>`.
+pub fn versions_dir(folder: &Path, run: i64) -> PathBuf {
+    state_dir(folder).join("versions").join(run.to_string())
+}
+
+pub struct Original {
+    pub url: String,
+    pub local: String,
+    pub mime: String,
+    pub bytes: Vec<u8>,
+    /// Saved after a browser ran the page's scripts.
+    pub rendered: bool,
+    pub depth: u32,
+}
+
+/// One search result or page-list entry.
+#[derive(Debug, Clone)]
+pub struct PageHit {
+    pub url: String,
+    pub local: String,
+    pub title: String,
+    pub snippet: String,
+    pub rank: f64,
+}
+
+/// A saved address as the archive export needs it.
+pub struct ArchiveRow {
+    pub id: i64,
+    pub url: String,
+    pub status: Option<u16>,
+    pub mime: Option<String>,
+    pub local: Option<String>,
+    pub redirect: Option<String>,
+}
+
+/// Start and end of a highlighted word in search snippets (private-use characters).
+pub const MARK_START: char = '\u{E000}';
+pub const MARK_END: char = '\u{E001}';
 
 fn compress(data: &[u8]) -> Vec<u8> {
     let mut e = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
@@ -124,8 +164,19 @@ impl Store {
                 run INTEGER NOT NULL DEFAULT 0,
                 change INTEGER NOT NULL DEFAULT 0
              );
-             CREATE INDEX IF NOT EXISTS urls_state ON urls(state);",
+             CREATE INDEX IF NOT EXISTS urls_state ON urls(state);
+             CREATE VIRTUAL TABLE IF NOT EXISTS pages_fts USING fts5(
+                url UNINDEXED, local UNINDEXED, title, body,
+                tokenize = 'unicode61 remove_diacritics 2'
+             );",
         )?;
+        // Added in 1.1: was the page saved after a browser ran its scripts?
+        let has_rendered: bool = conn
+            .prepare("SELECT 1 FROM pragma_table_info('urls') WHERE name='rendered'")?
+            .exists([])?;
+        if !has_rendered {
+            conn.execute_batch("ALTER TABLE urls ADD COLUMN rendered INTEGER NOT NULL DEFAULT 0")?;
+        }
         Ok(Store { conn })
     }
 
@@ -223,6 +274,12 @@ impl Store {
         )?)
     }
 
+    /// Make the next update fetch every page in full (no "not modified" answers).
+    pub fn forget_page_validators(&self) -> Result<()> {
+        self.conn.execute("UPDATE urls SET etag=NULL, modified=NULL WHERE is_page=1", [])?;
+        Ok(())
+    }
+
     pub fn local_of(&self, id: i64) -> Option<String> {
         self.conn
             .query_row("SELECT local FROM urls WHERE id=?1", [id], |r| r.get(0))
@@ -266,11 +323,11 @@ impl Store {
         let raw = d.raw.map(compress);
         self.conn.execute(
             "UPDATE urls SET state=?1, status=?2, mime=?3, size=?4, etag=?5, modified=?6, local=?7,
-                local_key=?8, raw=?9, hash=?10, change=?11, run=?12, is_page=?13, note=NULL, redirect=NULL
-             WHERE id=?14",
+                local_key=?8, raw=?9, hash=?10, change=?11, run=?12, is_page=?13, rendered=?14, note=NULL, redirect=NULL
+             WHERE id=?15",
             params![
                 DONE, d.status, d.mime, d.size as i64, d.etag, d.modified, d.local, d.local.to_lowercase(),
-                raw, format!("{:016x}", d.hash), d.change, d.run, d.is_page, id
+                raw, format!("{:016x}", d.hash), d.change, d.run, d.is_page, d.rendered, id
             ],
         )?;
         Ok(())
@@ -378,14 +435,14 @@ impl Store {
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 
-    /// (url, local, mime, original bytes) of one saved page or stylesheet.
-    pub fn original(&self, id: i64) -> Result<(String, String, String, Vec<u8>)> {
-        let (url, local, mime, raw): (String, String, String, Vec<u8>) = self.conn.query_row(
-            "SELECT url, local, COALESCE(mime,''), raw FROM urls WHERE id=?1",
+    /// One saved page or stylesheet as it was received, for rebuilding its links.
+    pub fn original(&self, id: i64) -> Result<Original> {
+        let (url, local, mime, raw, rendered, depth): (String, String, String, Vec<u8>, bool, u32) = self.conn.query_row(
+            "SELECT url, local, COALESCE(mime,''), raw, rendered, depth FROM urls WHERE id=?1",
             [id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
         )?;
-        Ok((url, local, mime, decompress(&raw)))
+        Ok(Original { url, local, mime, bytes: decompress(&raw), rendered, depth })
     }
 
     pub fn recent(&self, n: u32) -> Vec<(String, String, u64, bool)> {
@@ -475,6 +532,105 @@ impl Store {
             .flatten()
     }
 
+    // ------------------------------------------------------------------ search index
+
+    pub fn clear_index(&self) -> Result<()> {
+        self.conn.execute("DELETE FROM pages_fts", [])?;
+        Ok(())
+    }
+
+    pub fn index_page(&self, url: &str, local: &str, title: &str, body: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO pages_fts(url, local, title, body) VALUES(?1, ?2, ?3, ?4)",
+            params![url, local, title, body],
+        )?;
+        Ok(())
+    }
+
+    pub fn indexed_pages(&self) -> u32 {
+        self.conn.query_row("SELECT COUNT(*) FROM pages_fts", [], |r| r.get::<_, i64>(0)).unwrap_or(0) as u32
+    }
+
+    /// Pages matching an FTS5 query, best first.
+    pub fn search(&self, fts: &str, limit: u32) -> Result<Vec<PageHit>> {
+        let mut st = self.conn.prepare(
+            "SELECT url, local, title, snippet(pages_fts, 3, char(57344), char(57345), '…', 14), bm25(pages_fts, 0.0, 0.0, 8.0, 1.0)
+             FROM pages_fts WHERE pages_fts MATCH ?1 ORDER BY 5 LIMIT ?2",
+        )?;
+        let rows = st.query_map(params![fts, limit], |r| {
+            Ok(PageHit { url: r.get(0)?, local: r.get(1)?, title: r.get(2)?, snippet: r.get(3)?, rank: r.get(4)? })
+        })?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    /// Saved pages by title, for browsing a copy.
+    pub fn list_pages(&self, limit: u32) -> Result<Vec<PageHit>> {
+        let mut st = self.conn.prepare(
+            "SELECT url, local, title, substr(body, 1, 180) FROM pages_fts
+             ORDER BY CASE WHEN title = '' THEN 1 ELSE 0 END, title COLLATE NOCASE, url LIMIT ?1",
+        )?;
+        let rows = st.query_map([limit], |r| {
+            Ok(PageHit { url: r.get(0)?, local: r.get(1)?, title: r.get(2)?, snippet: r.get(3)?, rank: 0.0 })
+        })?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    // ------------------------------------------------------------------ versions and archives
+
+    /// (local file, is a page, run, change) of a saved address.
+    pub fn saved_row(&self, url: &str) -> Option<(String, bool, i64, i64)> {
+        self.conn
+            .query_row(
+                "SELECT local, is_page, run, change FROM urls WHERE url=?1 AND state=2 AND local IS NOT NULL",
+                [url],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    /// (url, is a page) of what the given run changed, pages first.
+    pub fn changed_files(&self, run: i64, limit: u32) -> Vec<(String, bool)> {
+        self.conn
+            .prepare("SELECT url, is_page FROM urls WHERE run=?1 AND state=2 AND change=?2 ORDER BY is_page DESC, id LIMIT ?3")
+            .and_then(|mut st| {
+                st.query_map(params![run, CHANGE_CHANGED, limit], |r| Ok((r.get(0)?, r.get(1)?)))
+                    .map(|rows| rows.filter_map(|r| r.ok()).collect())
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn archive_rows(&self) -> Result<Vec<ArchiveRow>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, url, status, mime, local, redirect FROM urls
+             WHERE (state=2 AND local IS NOT NULL) OR (state=5 AND redirect IS NOT NULL) ORDER BY id",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok(ArchiveRow {
+                id: r.get(0)?,
+                url: r.get(1)?,
+                status: r.get::<_, Option<i64>>(2)?.map(|s| s as u16),
+                mime: r.get(3)?,
+                local: r.get(4)?,
+                redirect: r.get(5)?,
+            })
+        })?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    /// The original bytes kept for a page or stylesheet, if any.
+    pub fn raw_bytes(&self, id: i64) -> Option<Vec<u8>> {
+        let raw: Option<Vec<u8>> = self
+            .conn
+            .query_row("SELECT raw FROM urls WHERE id=?1", [id], |r| r.get(0))
+            .optional()
+            .ok()
+            .flatten()
+            .flatten();
+        raw.map(|r| decompress(&r))
+    }
+
     pub fn first_local(&self, url: &str) -> Option<String> {
         self.url_map().ok()?.get(url).cloned()
     }
@@ -503,13 +659,17 @@ mod tests {
         assert_eq!(s.claim_local("a.com/X.html", a).unwrap(), "a.com/X.html");
         let rec = |local: &'static str| DoneRecord {
             status: 200, mime: "text/html", size: 10, etag: None, modified: None, local,
-            raw: Some(b"<p>hi</p>"), hash: 1, change: CHANGE_ADDED, run: 1, is_page: true,
+            raw: Some(b"<p>hi</p>"), hash: 1, change: CHANGE_ADDED, run: 1, is_page: true, rendered: false,
         };
         s.mark_done(a, &rec("a.com/X.html")).unwrap();
         s.mark_redirect(r, 301, "https://a.com/X", 1).unwrap();
         let map = s.url_map().unwrap();
         assert_eq!(map["https://a.com/old"], "a.com/X.html");
-        assert_eq!(s.original(a).unwrap().3, b"<p>hi</p>");
+        assert_eq!(s.original(a).unwrap().bytes, b"<p>hi</p>");
+        s.index_page("https://a.com/X", "a.com/X.html", "Café menu", "Fresh croissants every morning").unwrap();
+        let hits = s.search(&crate::engine::search::fts_query("cafe crois").unwrap(), 10).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].snippet.contains(MARK_START));
         assert_eq!(s.counts().pages, 1);
         assert_eq!(s.queued().unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(&dir);

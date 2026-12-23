@@ -85,6 +85,7 @@ impl Registry {
             id: r.get(0)?,
             name: r.get(1)?,
             icon_path: icon.map(|i| Path::new(&folder).join(i).to_string_lossy().into_owned()),
+            signed_in: super::browser::has_sign_in(Path::new(&folder)),
             folder,
             start_urls: serde_json::from_str(&urls).unwrap_or_default(),
             settings: serde_json::from_str::<CopySettings>(&settings).unwrap_or_default(),
@@ -205,6 +206,7 @@ impl Registry {
             base_folder: self.setting("base_folder").unwrap_or_else(default_base_folder),
             notify_on_finish: self.setting("notify_on_finish").map(|v| v == "1").unwrap_or(true),
             default_speed: speed_from(&self.setting("default_speed").unwrap_or_default()),
+            start_with_windows: self.setting("start_with_windows").map(|v| v == "1").unwrap_or(false),
         }
     }
 
@@ -212,6 +214,7 @@ impl Registry {
         self.put("base_folder", &s.base_folder)?;
         self.put("notify_on_finish", if s.notify_on_finish { "1" } else { "0" })?;
         self.put("default_speed", &format!("{:?}", s.default_speed))?;
+        self.put("start_with_windows", if s.start_with_windows { "1" } else { "0" })?;
         Ok(())
     }
 }

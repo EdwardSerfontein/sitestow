@@ -127,6 +127,79 @@ pub fn export_zip(id: i64) -> Result<Option<String>> {
     Ok(Some(dest.to_string_lossy().into_owned()))
 }
 
+/// Save the copy as a web archive (WARC) file the user picks. Returns its path, or None.
+pub fn export_warc(id: i64) -> Result<Option<String>> {
+    let m = manager::get()?;
+    let project = m.project(id)?;
+    let Some(dest) = rfd::FileDialog::new()
+        .set_title("Save the copy as a web archive")
+        .set_file_name(format!("{}.warc.gz", util::folder_name(&project.name)))
+        .add_filter("Web archive", &["warc.gz", "gz"])
+        .save_file()
+    else {
+        return Ok(None);
+    };
+    m.export_warc(id, &dest)?;
+    Ok(Some(dest.to_string_lossy().into_owned()))
+}
+
+/// Search the saved pages of every copy (`project_id` None) or one copy. With an empty
+/// query and a copy, lists that copy's pages by title.
+pub fn search_copies(query: String, project_id: Option<i64>, limit: u32) -> Result<Vec<SearchHit>> {
+    manager::get()?.search(&query, project_id, limit)
+}
+
+/// Open one saved page in the browser, served from this computer.
+pub fn open_saved_page(id: i64, local_path: String) -> Result<()> {
+    let url = manager::get()?.file_url(id, &local_path, false)?;
+    util::open_with_system(&url)?;
+    Ok(())
+}
+
+/// Open the saved copy of an address (`old_version`: as it was before the last update).
+pub fn open_saved_url(id: i64, url: String, old_version: bool) -> Result<()> {
+    let m = manager::get()?;
+    let local = m.local_of_url(id, &url)?;
+    let address = m.file_url(id, &local, old_version)?;
+    util::open_with_system(&address)?;
+    Ok(())
+}
+
+/// What changed in a page's words at the last update.
+pub fn page_diff(id: i64, url: String) -> Result<PageDiff> {
+    manager::get()?.page_diff(id, &url)
+}
+
+/// The browser browser mode and signing in use, if one is installed.
+#[flutter_rust_bridge::frb(sync)]
+pub fn browser_name() -> Option<String> {
+    crate::engine::browser::name().map(|n| n.to_string())
+}
+
+/// Open a browser window at the copy's site so the user can sign in.
+pub fn sign_in_start(id: i64) -> Result<()> {
+    manager::get()?.sign_in_start(id)
+}
+
+/// Keep the sign-in for this copy and close the window. Returns the number of cookies kept.
+pub fn sign_in_finish(id: i64) -> Result<u32> {
+    manager::get()?.sign_in_finish(id)
+}
+
+pub fn sign_in_cancel() -> Result<()> {
+    manager::get()?.sign_in_cancel();
+    Ok(())
+}
+
+pub fn forget_sign_in(id: i64) -> Result<()> {
+    manager::get()?.forget_sign_in(id)
+}
+
+/// Start the scheduled updates that are due; returns the copies started.
+pub fn run_due_updates() -> Result<Vec<i64>> {
+    manager::get()?.run_due_updates()
+}
+
 pub fn pick_folder(initial: Option<String>) -> Option<String> {
     let mut dialog = rfd::FileDialog::new().set_title("Choose where copies are saved");
     if let Some(dir) = initial {

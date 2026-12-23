@@ -106,8 +106,15 @@ class _CopyFormState extends State<_CopyForm> {
       if (_editing) {
         final p = widget.project!;
         await widget.state.saveProjectSettings(p.id, _name.text, settings);
-        // Apply the new settings straight away: copy whatever they now allow.
-        if (startNow && p.state != ProjectState.notStarted) await widget.state.startCopy(p.id);
+        // Apply the new settings straight away: copy whatever they now allow. Switching
+        // browser mode needs every page fetched again, which is what an update does.
+        if (startNow && p.state != ProjectState.notStarted) {
+          if (settings.renderScripts != p.settings.renderScripts && p.pages > 0) {
+            await widget.state.updateCopy(p.id);
+          } else {
+            await widget.state.startCopy(p.id);
+          }
+        }
       } else {
         await widget.state.create(
           name: _name.text,
@@ -216,6 +223,26 @@ class _CopyFormState extends State<_CopyForm> {
                           value: _s.includeExternalFiles,
                           onChanged: (v) => _set(_s.copyWith(includeExternalFiles: v)),
                         ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Row(children: [
+                          const Text('Browser mode'),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                            decoration: BoxDecoration(
+                                color: scheme.tertiaryContainer, borderRadius: BorderRadius.circular(6)),
+                            child: Text('For modern sites',
+                                style: theme.textTheme.labelSmall?.copyWith(color: scheme.onTertiaryContainer)),
+                          ),
+                        ]),
+                        subtitle: Text(widget.state.browser == null
+                            ? 'Needs Microsoft Edge or Google Chrome, which isn’t on this computer.'
+                            : 'For sites that build their pages with JavaScript and look empty when copied. '
+                                'Each page opens in ${widget.state.browser} first and is saved as you’d see it. Slower.'),
+                        value: _s.renderScripts,
+                        onChanged: widget.state.browser == null ? null : (v) => _set(_s.copyWith(renderScripts: v)),
+                      ),
                       const SizedBox(height: 8),
                       Wrap(
                         spacing: 16,
@@ -273,8 +300,50 @@ class _CopyFormState extends State<_CopyForm> {
                           initiallyExpanded: _ruleLines.isNotEmpty ||
                               !_s.obeyRobots ||
                               _s.browserIdentity ||
-                              _s.useSitemap,
+                              _s.useSitemap ||
+                              _s.autoUpdate != UpdateSchedule.never,
                           children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SizedBox(
+                                  width: 210,
+                                  child: DropdownButtonFormField<UpdateSchedule>(
+                                    initialValue: _s.autoUpdate,
+                                    decoration: const InputDecoration(
+                                        labelText: 'Keep up to date', border: OutlineInputBorder(), isDense: true),
+                                    items: const [
+                                      DropdownMenuItem(value: UpdateSchedule.never, child: Text('Only when I ask')),
+                                      DropdownMenuItem(value: UpdateSchedule.daily, child: Text('Update every day')),
+                                      DropdownMenuItem(value: UpdateSchedule.weekly, child: Text('Update every week')),
+                                      DropdownMenuItem(value: UpdateSchedule.monthly, child: Text('Update every month')),
+                                    ],
+                                    onChanged: (v) {
+                                      if (v != null) _set(_s.copyWith(autoUpdate: v));
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      'Updates fetch only what changed and run while Sitestow is open. '
+                                      'Settings can start Sitestow with Windows.',
+                                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('Keep earlier versions'),
+                              subtitle: const Text(
+                                  'When an update finds a changed page, keep the old one too, so you can open it and see what changed.'),
+                              value: _s.keepVersions,
+                              onChanged: (v) => _set(_s.copyWith(keepVersions: v)),
+                            ),
                             SwitchListTile(
                               contentPadding: EdgeInsets.zero,
                               title: const Text('Follow the site’s robots.txt'),

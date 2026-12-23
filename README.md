@@ -5,7 +5,32 @@ styles, scripts and fonts, links them together so the copy browses like the orig
 update the copy later by fetching only what changed.
 
 It is a Windows desktop app with a Flutter interface and a Rust engine. It needs no other
-programs.
+programs; browser mode and sign-in use the Microsoft Edge that comes with Windows (or Google
+Chrome).
+
+## New in 1.1
+
+- **Browser mode, for modern sites.** Many sites build their pages with JavaScript, and
+  classic copiers (HTTrack, WebCopy, SiteSucker) save an empty shell. Sitestow can open each
+  page in a headless Edge or Chrome, scroll it so lazy images load, and save the page as you'd
+  see it, without its scripts. When a copy looks script-built, Sitestow says so and offers
+  browser mode in one click.
+- **Sign in once, copy what you see signed in.** "Sign in to the site…" opens a separate
+  browser window (a fresh profile, so your own browser isn't touched). Sign in there, click
+  Done, and the copy uses that sign-in when copying and updating. "Forget the sign-in" removes
+  it. If pages refuse access (401/403), the Problems tab suggests signing in.
+- **Search inside your copies.** Search every saved page of every copy from the sidebar, with
+  the matching words highlighted, or browse and search one copy's pages in its new Pages tab.
+  Click a result to open that page from the copy.
+- **See exactly what changed.** An update keeps the earlier version of each changed page.
+  The Changes tab shows "What changed" (words added in green, removed struck through in red)
+  and opens the page as it was **Before** or as it is **Now**.
+- **Keep copies up to date automatically:** update every day, week or month while Sitestow is
+  open. Settings can start Sitestow with Windows (minimized), so the updates happen.
+- **Export as a web archive (WARC).** A standard `.warc.gz` that opens in archive tools such as
+  ReplayWeb.page and can be kept by libraries and archives.
+- **Copy what you just copied:** a web address you copy in another program is offered as a new
+  copy when you come back to Sitestow.
 
 ## Features
 
@@ -67,26 +92,31 @@ powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
 ```
 
 The engine has unit tests and end-to-end tests. The end-to-end tests serve a small website on
-127.0.0.1, then copy, update and check it.
+127.0.0.1, then copy, update, search, compare and export it. An integration test drives the real
+app through the 1.1 features.
 
 ```powershell
 cd rust
 cargo test
 cargo run --release --example copy -- https://example.com C:\temp\copy site 2
+# browser mode:
+cargo run --release --example copy -- https://quotes.toscrape.com/js/ C:\temp\js section 1 0 continue browser
+cd ..
+$env:SITESTOW_HOME = "$env:TEMP\sitestow-it"; flutter test integration_test -d windows
 ```
 
 ## Please copy responsibly
 
 Copy sites you are allowed to copy, keep the speed gentle on small sites, and leave
-`robots.txt` on unless the site is yours. Sites that need a sign-in, and pages built entirely
-by JavaScript, aren't supported yet.
+`robots.txt` on unless the site is yours. Only sign in to sites with your own account, and respect their
+terms. The sign-in is stored with the copy (`.sitestow\signin.json`), so treat a copy that
+holds one like a password.
 
 ## Roadmap
 
-- Sign-in support (cookies from a browser or a cookies.txt file).
-- Rendering JavaScript-built pages with a headless browser.
-- WARC/WACZ web-archive export.
-- Scheduled updates.
+- WACZ (zipped web archive) export.
+- Import cookies from a `cookies.txt` file.
+- A "watch this page" mode that notifies you when a page changes.
 
 ## License
 

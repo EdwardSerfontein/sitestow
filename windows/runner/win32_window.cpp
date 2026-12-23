@@ -1,6 +1,7 @@
 #include "win32_window.h"
 
 #include <dwmapi.h>
+#include <cwchar>
 #include <flutter_windows.h>
 
 #include "resource.h"
@@ -150,6 +151,13 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
+  // Started with Windows ("--background"): open minimized and leave focus alone.
+  static bool background =
+      wcsstr(::GetCommandLineW(), L"--background") != nullptr;
+  if (background) {
+    background = false;
+    return ShowWindow(window_handle_, SW_SHOWMINNOACTIVE);
+  }
   return ShowWindow(window_handle_, SW_SHOWNORMAL);
 }
 

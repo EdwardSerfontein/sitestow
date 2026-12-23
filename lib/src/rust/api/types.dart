@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class AppSettings {
   /// Where new copies are saved.
@@ -15,15 +15,22 @@ class AppSettings {
   final bool notifyOnFinish;
   final SpeedMode defaultSpeed;
 
+  /// Start Sitestow (minimized) when Windows starts, so scheduled updates run.
+  final bool startWithWindows;
+
   const AppSettings({
     required this.baseFolder,
     required this.notifyOnFinish,
     required this.defaultSpeed,
+    required this.startWithWindows,
   });
 
   @override
   int get hashCode =>
-      baseFolder.hashCode ^ notifyOnFinish.hashCode ^ defaultSpeed.hashCode;
+      baseFolder.hashCode ^
+      notifyOnFinish.hashCode ^
+      defaultSpeed.hashCode ^
+      startWithWindows.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -32,7 +39,8 @@ class AppSettings {
           runtimeType == other.runtimeType &&
           baseFolder == other.baseFolder &&
           notifyOnFinish == other.notifyOnFinish &&
-          defaultSpeed == other.defaultSpeed;
+          defaultSpeed == other.defaultSpeed &&
+          startWithWindows == other.startWithWindows;
 }
 
 /// What an update found compared with the copy before it.
@@ -42,8 +50,11 @@ class ChangeReport {
   final int unchanged;
   final int gone;
   final List<String> addedExamples;
-  final List<String> changedExamples;
+  final List<ChangedFile> changedFiles;
   final List<String> goneExamples;
+
+  /// When the update ran (seconds since 1970).
+  final PlatformInt64? when;
 
   const ChangeReport({
     required this.added,
@@ -51,8 +62,9 @@ class ChangeReport {
     required this.unchanged,
     required this.gone,
     required this.addedExamples,
-    required this.changedExamples,
+    required this.changedFiles,
     required this.goneExamples,
+    this.when,
   });
 
   @override
@@ -62,8 +74,9 @@ class ChangeReport {
       unchanged.hashCode ^
       gone.hashCode ^
       addedExamples.hashCode ^
-      changedExamples.hashCode ^
-      goneExamples.hashCode;
+      changedFiles.hashCode ^
+      goneExamples.hashCode ^
+      when.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -75,8 +88,35 @@ class ChangeReport {
           unchanged == other.unchanged &&
           gone == other.gone &&
           addedExamples == other.addedExamples &&
-          changedExamples == other.changedExamples &&
-          goneExamples == other.goneExamples;
+          changedFiles == other.changedFiles &&
+          goneExamples == other.goneExamples &&
+          when == other.when;
+}
+
+class ChangedFile {
+  final String url;
+  final bool isPage;
+
+  /// The version from before the update was kept and can be opened.
+  final bool hasOldVersion;
+
+  const ChangedFile({
+    required this.url,
+    required this.isPage,
+    required this.hasOldVersion,
+  });
+
+  @override
+  int get hashCode => url.hashCode ^ isPage.hashCode ^ hasOldVersion.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChangedFile &&
+          runtimeType == other.runtimeType &&
+          url == other.url &&
+          isPage == other.isPage &&
+          hasOldVersion == other.hasOldVersion;
 }
 
 /// Live progress of a running copy.
@@ -197,6 +237,14 @@ class CopySettings {
   /// The last rule that matches decides.
   final List<String> rules;
 
+  /// Browser mode: open each page in Microsoft Edge (or Chrome) and save it as the
+  /// browser shows it after the site's scripts have run. For sites built with JavaScript.
+  final bool renderScripts;
+
+  /// Keep the earlier version of every file an update replaces.
+  final bool keepVersions;
+  final UpdateSchedule autoUpdate;
+
   const CopySettings({
     required this.scope,
     required this.includeExternalFiles,
@@ -210,6 +258,9 @@ class CopySettings {
     required this.useSitemap,
     required this.browserIdentity,
     required this.rules,
+    required this.renderScripts,
+    required this.keepVersions,
+    required this.autoUpdate,
   });
 
   static Future<CopySettings> default_() =>
@@ -228,7 +279,10 @@ class CopySettings {
       obeyRobots.hashCode ^
       useSitemap.hashCode ^
       browserIdentity.hashCode ^
-      rules.hashCode;
+      rules.hashCode ^
+      renderScripts.hashCode ^
+      keepVersions.hashCode ^
+      autoUpdate.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -246,7 +300,65 @@ class CopySettings {
           obeyRobots == other.obeyRobots &&
           useSitemap == other.useSitemap &&
           browserIdentity == other.browserIdentity &&
-          rules == other.rules;
+          rules == other.rules &&
+          renderScripts == other.renderScripts &&
+          keepVersions == other.keepVersions &&
+          autoUpdate == other.autoUpdate;
+}
+
+class DiffPiece {
+  /// 0 = unchanged, 1 = added, 2 = removed.
+  final int kind;
+  final String text;
+
+  const DiffPiece({required this.kind, required this.text});
+
+  @override
+  int get hashCode => kind.hashCode ^ text.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiffPiece &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          text == other.text;
+}
+
+/// What changed in a page's text between the kept earlier version and now.
+class PageDiff {
+  final String url;
+  final String title;
+  final List<DiffPiece> pieces;
+  final int addedWords;
+  final int removedWords;
+
+  const PageDiff({
+    required this.url,
+    required this.title,
+    required this.pieces,
+    required this.addedWords,
+    required this.removedWords,
+  });
+
+  @override
+  int get hashCode =>
+      url.hashCode ^
+      title.hashCode ^
+      pieces.hashCode ^
+      addedWords.hashCode ^
+      removedWords.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PageDiff &&
+          runtimeType == other.runtimeType &&
+          url == other.url &&
+          title == other.title &&
+          pieces == other.pieces &&
+          addedWords == other.addedWords &&
+          removedWords == other.removedWords;
 }
 
 class Problem {
@@ -274,14 +386,19 @@ class ProjectDetails {
   final List<SkipGroup> skipped;
   final ChangeReport? changes;
 
+  /// Advice worth showing, e.g. that the site seems to need browser mode.
+  final String? hint;
+
   const ProjectDetails({
     required this.problems,
     required this.skipped,
     this.changes,
+    this.hint,
   });
 
   @override
-  int get hashCode => problems.hashCode ^ skipped.hashCode ^ changes.hashCode;
+  int get hashCode =>
+      problems.hashCode ^ skipped.hashCode ^ changes.hashCode ^ hint.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -290,7 +407,8 @@ class ProjectDetails {
           runtimeType == other.runtimeType &&
           problems == other.problems &&
           skipped == other.skipped &&
-          changes == other.changes;
+          changes == other.changes &&
+          hint == other.hint;
 }
 
 class ProjectInfo {
@@ -314,6 +432,9 @@ class ProjectInfo {
   /// Saved site icon, when the site has one.
   final String? iconPath;
 
+  /// A sign-in is kept for this copy.
+  final bool signedIn;
+
   const ProjectInfo({
     required this.id,
     required this.name,
@@ -330,6 +451,7 @@ class ProjectInfo {
     required this.message,
     required this.settings,
     this.iconPath,
+    required this.signedIn,
   });
 
   @override
@@ -348,7 +470,8 @@ class ProjectInfo {
       queued.hashCode ^
       message.hashCode ^
       settings.hashCode ^
-      iconPath.hashCode;
+      iconPath.hashCode ^
+      signedIn.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -369,7 +492,8 @@ class ProjectInfo {
           queued == other.queued &&
           message == other.message &&
           settings == other.settings &&
-          iconPath == other.iconPath;
+          iconPath == other.iconPath &&
+          signedIn == other.signedIn;
 }
 
 enum ProjectState {
@@ -465,6 +589,46 @@ class ScopePreview {
           error == other.error;
 }
 
+/// A page found by searching copies. In `snippet`, U+E000 and U+E001 mark the matched words.
+class SearchHit {
+  final PlatformInt64 projectId;
+  final String projectName;
+  final String url;
+  final String localPath;
+  final String title;
+  final String snippet;
+
+  const SearchHit({
+    required this.projectId,
+    required this.projectName,
+    required this.url,
+    required this.localPath,
+    required this.title,
+    required this.snippet,
+  });
+
+  @override
+  int get hashCode =>
+      projectId.hashCode ^
+      projectName.hashCode ^
+      url.hashCode ^
+      localPath.hashCode ^
+      title.hashCode ^
+      snippet.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SearchHit &&
+          runtimeType == other.runtimeType &&
+          projectId == other.projectId &&
+          projectName == other.projectName &&
+          url == other.url &&
+          localPath == other.localPath &&
+          title == other.title &&
+          snippet == other.snippet;
+}
+
 class SkipGroup {
   final String reason;
   final int count;
@@ -500,3 +664,6 @@ enum SpeedMode {
   /// 8 connections, no pause. For your own or large, well-provisioned sites.
   fast,
 }
+
+/// How often a copy refreshes itself from the site (while Sitestow is open).
+enum UpdateSchedule { never, daily, weekly, monthly }

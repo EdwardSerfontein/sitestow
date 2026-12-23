@@ -19,12 +19,15 @@ class _SettingsDialog extends StatefulWidget {
 class _SettingsDialogState extends State<_SettingsDialog> {
   late AppSettings _s = widget.state.settings;
 
-  void _set({String? baseFolder, bool? notify, SpeedMode? speed}) {
+  String? _error;
+
+  void _set({String? baseFolder, bool? notify, SpeedMode? speed, bool? startWithWindows}) {
     setState(() {
       _s = AppSettings(
         baseFolder: baseFolder ?? _s.baseFolder,
         notifyOnFinish: notify ?? _s.notifyOnFinish,
         defaultSpeed: speed ?? _s.defaultSpeed,
+        startWithWindows: startWithWindows ?? _s.startWithWindows,
       );
     });
   }
@@ -60,6 +63,14 @@ class _SettingsDialogState extends State<_SettingsDialog> {
               value: _s.notifyOnFinish,
               onChanged: (v) => _set(notify: v),
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.schedule),
+              title: const Text('Start Sitestow with Windows'),
+              subtitle: const Text('Opens minimized when you sign in to Windows, so scheduled updates run.'),
+              value: _s.startWithWindows,
+              onChanged: (v) => _set(startWithWindows: v),
+            ),
             const SizedBox(height: 8),
             Text('Speed for new copies', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
@@ -75,7 +86,11 @@ class _SettingsDialogState extends State<_SettingsDialog> {
             const SizedBox(height: 20),
             const Divider(),
             const SizedBox(height: 8),
-            Text('Sitestow 1.0 · free software under the GPL-3.0', style: theme.textTheme.bodySmall),
+            if (_error != null) ...[
+              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+              const SizedBox(height: 8),
+            ],
+            Text('Sitestow 1.1 · free software under the GPL-3.0', style: theme.textTheme.bodySmall),
             const SizedBox(height: 4),
             InkWell(
               onTap: () => core.openUrl(url: 'https://github.com/EdwardSerfontein/sitestow'),
@@ -89,8 +104,12 @@ class _SettingsDialogState extends State<_SettingsDialog> {
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
         FilledButton(
           onPressed: () async {
-            await widget.state.saveSettings(_s);
-            if (context.mounted) Navigator.pop(context);
+            try {
+              await widget.state.saveSettings(_s);
+              if (context.mounted) Navigator.pop(context);
+            } catch (e) {
+              setState(() => _error = '$e');
+            }
           },
           child: const Text('Save'),
         ),

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:local_notifier/local_notifier.dart';
 import 'package:windows_taskbar/windows_taskbar.dart';
 
@@ -25,6 +27,9 @@ extension CopySettingsCopy on CopySettings {
     bool? useSitemap,
     bool? browserIdentity,
     List<String>? rules,
+    bool? renderScripts,
+    bool? keepVersions,
+    UpdateSchedule? autoUpdate,
   }) =>
       CopySettings(
         scope: scope ?? this.scope,
@@ -39,6 +44,9 @@ extension CopySettingsCopy on CopySettings {
         useSitemap: useSitemap ?? this.useSitemap,
         browserIdentity: browserIdentity ?? this.browserIdentity,
         rules: rules ?? this.rules,
+        renderScripts: renderScripts ?? this.renderScripts,
+        keepVersions: keepVersions ?? this.keepVersions,
+        autoUpdate: autoUpdate ?? this.autoUpdate,
       );
 }
 
@@ -57,20 +65,118 @@ class AppState extends ChangeNotifier {
   StreamSubscription<CopyProgress>? _sub;
   bool _notifierReady = false;
   int _lastTaskbarMode = -1;
+  Timer? _scheduleTimer;
+  AppLifecycleListener? _lifecycle;
+
+  /// The browser browser mode uses, or null when none is installed.
+  String? browser;
+
+  /// A web address found on the clipboard, offered as a new copy.
+  String? clipboardOffer;
+  String? _lastClipboard;
+
+  /// Searching all copies: the query, and its results once they arrive.
+  String searchQuery = '';
+  List<SearchHit>? searchResults;
+  bool searching = false;
+  Timer? _searchDebounce;
+  int _searchSeq = 0;
 
   Future<void> start() async {
     settings = await core.initCore();
+    browser = core.browserName();
     _sub = core.watchProgress().listen(_onProgress);
     await refresh();
     if (projects.isNotEmpty) select(projects.first.id);
     _setupNotifier();
+    // Scheduled updates: soon after starting, then every ten minutes.
+    _scheduleTimer = Timer(const Duration(seconds: 30), () {
+      _runDueUpdates();
+      _scheduleTimer = Timer.periodic(const Duration(minutes: 10), (_) => _runDueUpdates());
+    });
+    _lifecycle = AppLifecycleListener(onResume: checkClipboard);
+    // Whatever is on the clipboard when Sitestow opens was copied before: don't offer it.
+    _lastClipboard = (await _readClipboard()) ?? '';
   }
 
   @override
   void dispose() {
     _sub?.cancel();
     _detailsTimer?.cancel();
+    _scheduleTimer?.cancel();
+    _searchDebounce?.cancel();
+    _lifecycle?.dispose();
     super.dispose();
+  }
+
+  Future<void> _runDueUpdates() async {
+    try {
+      final started = await core.runDueUpdates();
+      for (final id in started) {
+        _markStarting(id.toInt(), message: 'Scheduled update…');
+      }
+    } catch (_) {}
+  }
+
+  // -------------------------------------------------------------- clipboard
+
+  Future<String?> _readClipboard() async {
+    try {
+      return (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Offer a web address the user just copied in another program.
+  Future<void> checkClipboard() async {
+    final text = await _readClipboard();
+    if (text == null || text == _lastClipboard) return;
+    _lastClipboard = text;
+    final uri = Uri.tryParse(text);
+    final isWeb = uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.contains('.') &&
+        !text.contains(RegExp(r'\s')) &&
+        uri.host != '127.0.0.1';
+    if (!isWeb) return;
+    final known = projects.any((p) => p.startUrls.any((u) => u == text || u == '$text/'));
+    if (known) return;
+    clipboardOffer = text;
+    notifyListeners();
+  }
+
+  void dismissClipboardOffer() {
+    clipboardOffer = null;
+    notifyListeners();
+  }
+
+  // -------------------------------------------------------------- search
+
+  void search(String query) {
+    searchQuery = query;
+    _searchDebounce?.cancel();
+    if (query.trim().isEmpty) {
+      searchResults = null;
+      searching = false;
+      notifyListeners();
+      return;
+    }
+    searching = true;
+    notifyListeners();
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () async {
+      final seq = ++_searchSeq;
+      try {
+        final hits = await core.searchCopies(query: query, limit: 200);
+        if (seq != _searchSeq) return;
+        searchResults = hits;
+      } catch (_) {
+        if (seq != _searchSeq) return;
+        searchResults = const [];
+      }
+      searching = false;
+      notifyListeners();
+    });
   }
 
   ProjectInfo? get selected {
@@ -96,6 +202,10 @@ class AppState extends ChangeNotifier {
   }
 
   void select(int? id) {
+    if (searchQuery.isNotEmpty) {
+      searchQuery = '';
+      searchResults = null;
+    }
     selectedId = id;
     details = null;
     _detailsFor = null;
@@ -181,7 +291,7 @@ class AppState extends ChangeNotifier {
   Future<void> pause(int id) => core.pauseCopy(id: id);
 
   /// Show the copy as starting right away, before the first progress report arrives.
-  void _markStarting(int id) {
+  void _markStarting(int id, {String message = 'Starting…'}) {
     final p = projects.where((x) => x.id == id).firstOrNull;
     progress[id] = CopyProgress(
       projectId: id,
@@ -196,7 +306,7 @@ class AppState extends ChangeNotifier {
       elapsedSecs: 0,
       active: const [],
       recent: const [],
-      message: 'Starting…',
+      message: message,
       buildDone: 0,
       buildTotal: 0,
     );
@@ -209,6 +319,17 @@ class AppState extends ChangeNotifier {
     if (selectedId == id) selectedId = null;
     await refresh();
     if (selectedId == null && projects.isNotEmpty) select(projects.first.id);
+  }
+
+  Future<int> signInFinish(int id) async {
+    final n = await core.signInFinish(id: id);
+    await refresh();
+    return n;
+  }
+
+  Future<void> forgetSignIn(int id) async {
+    await core.forgetSignIn(id: id);
+    await refresh();
   }
 
   Future<void> saveSettings(AppSettings s) async {

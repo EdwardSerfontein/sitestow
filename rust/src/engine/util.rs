@@ -107,3 +107,28 @@ pub fn human_size(bytes: u64) -> String {
         format!("{v:.1} {}", UNITS[i])
     }
 }
+
+/// Start (or stop starting) Sitestow when Windows starts, minimized, so scheduled updates run.
+pub fn set_autostart(enabled: bool) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        const KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+        let status = if enabled {
+            let exe = std::env::current_exe()?;
+            let value = format!("\"{}\" --background", exe.display());
+            hidden_command("reg").args(["add", KEY, "/v", "Sitestow", "/t", "REG_SZ", "/d", &value, "/f"]).status()?
+        } else {
+            let exists = hidden_command("reg").args(["query", KEY, "/v", "Sitestow"]).status()?.success();
+            if !exists {
+                return Ok(());
+            }
+            hidden_command("reg").args(["delete", KEY, "/v", "Sitestow", "/f"]).status()?
+        };
+        if !status.success() {
+            return Err(std::io::Error::other("Windows didn't accept the change"));
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = enabled;
+    Ok(())
+}

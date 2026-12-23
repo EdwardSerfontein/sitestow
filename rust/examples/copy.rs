@@ -1,5 +1,5 @@
 //! Copy a site from the command line, for testing the engine:
-//! `cargo run --release --example copy -- <url> <folder> [scope] [max-depth] [max-pages] [update]`
+//! `cargo run --release --example copy -- <url> <folder> [scope] [max-depth] [max-pages] [update|continue] [browser]`
 //! scope: page | section | site | subdomains
 
 use std::sync::atomic::AtomicBool;
@@ -23,7 +23,8 @@ fn main() {
     let max_depth = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(0);
     let max_pages = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(0);
     let mode = if args.get(5).map(|s| s == "update").unwrap_or(false) { RunMode::Update } else { RunMode::Continue };
-    let settings = CopySettings { scope, max_depth, max_pages, speed: SpeedMode::Normal, ..Default::default() };
+    let render_scripts = args.get(6).map(|s| s == "browser").unwrap_or(false);
+    let settings = CopySettings { scope, max_depth, max_pages, render_scripts, speed: SpeedMode::Normal, ..Default::default() };
     let job = Job { project_id: 0, folder: folder.clone(), start_urls: vec![url], settings, stop: Arc::new(AtomicBool::new(false)) };
     let started = Instant::now();
     let last = std::cell::Cell::new(Instant::now());

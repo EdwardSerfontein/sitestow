@@ -269,6 +269,10 @@ pub fn describe(starts: &[Url], s: &CopySettings) -> String {
     if !limits.is_empty() {
         out.push_str(&format!(" Stops at {}.", join_or(&limits)));
     }
+    if s.render_scripts {
+        let browser = super::browser::name().unwrap_or("a browser");
+        out.push_str(&format!(" Each page is opened in {browser} first, so pages built by scripts are saved as you see them."));
+    }
     let rules = s.rules.iter().filter(|r| parse_rule(r).is_some()).count();
     if rules > 0 {
         out.push_str(&format!(" {rules} rule{} of your own appl{}.", if rules == 1 { "" } else { "s" }, if rules == 1 { "ies" } else { "y" }));

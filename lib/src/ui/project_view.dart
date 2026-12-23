@@ -8,6 +8,8 @@ import '../format.dart';
 import '../rust/api/app.dart' as core;
 import '../rust/api/types.dart';
 import 'copy_form.dart';
+import 'dialogs.dart';
+import 'search_view.dart';
 
 class ProjectView extends StatelessWidget {
   const ProjectView({super.key, required this.state, required this.project});
@@ -111,7 +113,7 @@ class ProjectView extends StatelessWidget {
     }
 
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -139,6 +141,28 @@ class ProjectView extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
+                if (project.signedIn) ...[
+                  Tooltip(
+                    message: 'A sign-in is kept for this copy and used when copying and updating.',
+                    child: Chip(
+                      avatar: Icon(Icons.verified_user_outlined, size: 18, color: scheme.primary),
+                      label: const Text('Signed in'),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                if (project.settings.renderScripts) ...[
+                  Tooltip(
+                    message: 'Browser mode: pages are saved as ${state.browser ?? 'the browser'} shows them.',
+                    child: Chip(
+                      avatar: Icon(Icons.web, size: 18, color: scheme.primary),
+                      label: const Text('Browser mode'),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 StateChip(state: st),
               ],
             ),
@@ -204,6 +228,22 @@ class ProjectView extends StatelessWidget {
                       child: const Text('Export as zip…'),
                     ),
                     MenuItemButton(
+                      leadingIcon: const Icon(Icons.inventory_outlined),
+                      onPressed: running || !hasCopy
+                          ? null
+                          : () => _run(context, () async {
+                                final path = await core.exportWarc(id: project.id);
+                                if (path != null && context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                    content: Text('Saved $path. It opens in web-archive tools such as ReplayWeb.page.'),
+                                    action: SnackBarAction(label: 'Show', onPressed: () => core.revealPath(path: path)),
+                                  ));
+                                }
+                                return null;
+                              }),
+                      child: const Text('Export as web archive (WARC)…'),
+                    ),
+                    MenuItemButton(
                       leadingIcon: const Icon(Icons.link),
                       onPressed: !hasCopy
                           ? null
@@ -218,6 +258,27 @@ class ProjectView extends StatelessWidget {
                               }),
                       child: const Text('Copy local address'),
                     ),
+                    const Divider(),
+                    MenuItemButton(
+                      leadingIcon: const Icon(Icons.login),
+                      onPressed: running ? null : () => showSignInDialog(context, state, project),
+                      child: Text(project.signedIn ? 'Sign in again…' : 'Sign in to the site…'),
+                    ),
+                    if (project.signedIn)
+                      MenuItemButton(
+                        leadingIcon: const Icon(Icons.logout),
+                        onPressed: running
+                            ? null
+                            : () => _run(context, () async {
+                                  await state.forgetSignIn(project.id);
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context)
+                                        .showSnackBar(const SnackBar(content: Text('The sign-in was forgotten.')));
+                                  }
+                                  return null;
+                                }),
+                        child: const Text('Forget the sign-in'),
+                      ),
                     const Divider(),
                     MenuItemButton(
                       leadingIcon: Icon(Icons.delete_outline, color: scheme.error),
@@ -252,6 +313,21 @@ class ProjectView extends StatelessWidget {
             ),
           ),
           if (running) Padding(padding: const EdgeInsets.fromLTRB(28, 16, 28, 0), child: _ProgressLine(p: live!)),
+          if (!running && details?.hint != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(28, 16, 28, 0),
+              child: _Banner(
+                icon: Icons.lightbulb_outline,
+                text: details!.hint!,
+                action: state.browser == null ? null : 'Use browser mode',
+                onAction: () => _run(context, () async {
+                  await state.saveProjectSettings(
+                      project.id, project.name, project.settings.copyWith(renderScripts: true));
+                  await state.updateCopy(project.id);
+                  return null;
+                }),
+              ),
+            ),
           const SizedBox(height: 12),
           TabBar(
             isScrollable: true,
@@ -259,6 +335,7 @@ class ProjectView extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             tabs: [
               const Tab(text: 'Activity'),
+              Tab(text: pages > 0 ? 'Pages (${formatCount(pages)})' : 'Pages'),
               Tab(text: failed > 0 ? 'Problems ($failed)' : 'Problems'),
               Tab(text: skipped > 0 ? 'Skipped (${formatCount(skipped)})' : 'Skipped'),
               const Tab(text: 'Changes'),
@@ -269,9 +346,10 @@ class ProjectView extends StatelessWidget {
             child: TabBarView(
               children: [
                 _ActivityTab(state: state, project: project, live: live),
+                PagesTab(project: project, running: running),
                 _ProblemsTab(state: state, project: project, details: details),
                 _SkippedTab(state: state, project: project, details: details),
-                _ChangesTab(details: details),
+                _ChangesTab(project: project, details: details),
               ],
             ),
           ),
@@ -400,6 +478,35 @@ class _ProgressLine extends StatelessWidget {
         const SizedBox(height: 6),
         Text(text, style: theme.textTheme.bodySmall),
       ],
+    );
+  }
+}
+
+class _Banner extends StatelessWidget {
+  const _Banner({required this.icon, required this.text, this.action, this.onAction});
+
+  final IconData icon;
+  final String text;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+      decoration: BoxDecoration(color: scheme.tertiaryContainer, borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        children: [
+          Icon(icon, color: scheme.onTertiaryContainer),
+          const SizedBox(width: 12),
+          Expanded(child: Text(text, style: TextStyle(color: scheme.onTertiaryContainer))),
+          if (action != null) ...[
+            const SizedBox(width: 12),
+            FilledButton.tonal(onPressed: onAction, child: Text(action!)),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -538,9 +645,22 @@ class _ProblemsTab extends StatelessWidget {
       return const _Empty(icon: Icons.check_circle_outline, text: 'No problems. Everything the copy tried to save was saved.');
     }
     final running = state.isRunning(project);
+    final needsSignIn = d.problems.any((p) => p.reason.contains('(401)') || p.reason.contains('(403)'));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (needsSignIn && state.browser != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 12, 28, 0),
+            child: _Banner(
+              icon: Icons.lock_outline,
+              text: project.signedIn
+                  ? 'Some pages still refused access. The sign-in may have ended: sign in again, then Try again.'
+                  : 'Some pages need you to be signed in. Sign in once and Sitestow copies them like the rest.',
+              action: project.signedIn ? 'Sign in again' : 'Sign in…',
+              onAction: running ? null : () => showSignInDialog(context, state, project),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(28, 12, 28, 4),
           child: Row(
@@ -650,8 +770,9 @@ class _SkippedTab extends StatelessWidget {
 }
 
 class _ChangesTab extends StatelessWidget {
-  const _ChangesTab({required this.details});
+  const _ChangesTab({required this.project, required this.details});
 
+  final ProjectInfo project;
   final ProjectDetails? details;
 
   @override
@@ -663,40 +784,83 @@ class _ChangesTab extends StatelessWidget {
       return const _Empty(
         icon: Icons.sync,
         text: 'Update checks the site for new, changed and removed pages and fetches only what changed.\n'
-            'The result shows here.',
+            'The result shows here, and for changed pages you can see exactly which words changed.',
       );
     }
     final theme = Theme.of(context);
-    Widget section(String title, int n, List<String> examples, IconData icon, Color color) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
-              Icon(icon, size: 18, color: color),
-              const SizedBox(width: 8),
-              Text('$title: ${formatCount(n)}', style: theme.textTheme.titleSmall),
-            ]),
-            for (final e in examples)
-              Padding(
-                padding: const EdgeInsets.only(left: 26, top: 2),
-                child: Text(e, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
-              ),
-          ],
-        ),
-      );
-    }
+    final scheme = theme.colorScheme;
+    Widget header(String title, int n, IconData icon, Color color) => Padding(
+          padding: const EdgeInsets.only(top: 16, bottom: 4),
+          child: Row(children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 8),
+            Text('$title: ${formatCount(n)}', style: theme.textTheme.titleSmall),
+          ]),
+        );
+    Widget plain(String url) => Padding(
+          padding: const EdgeInsets.only(left: 26, top: 2),
+          child: InkWell(
+            onTap: () => core.openSavedUrl(id: project.id, url: url, oldVersion: false),
+            child: Text(url, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+          ),
+        );
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(28, 16, 28, 24),
       children: [
-        Text('Last update: ${formatCount(c.unchanged)} unchanged', style: theme.textTheme.bodyMedium),
-        const SizedBox(height: 12),
-        section('New', c.added, c.addedExamples, Icons.add_circle_outline, Colors.green.shade600),
-        section('Changed', c.changed, c.changedExamples, Icons.edit_outlined, theme.colorScheme.primary),
-        section('Gone from the site (the earlier copy is kept)', c.gone, c.goneExamples, Icons.remove_circle_outline,
-            theme.colorScheme.error),
+        Text(
+          'Last update${c.when == null ? '' : ' (${formatWhen(c.when)})'}: ${formatCount(c.unchanged)} unchanged',
+          style: theme.textTheme.bodyMedium,
+        ),
+        header('Changed', c.changed, Icons.edit_outlined, scheme.primary),
+        for (final f in c.changedFiles)
+          Padding(
+            padding: const EdgeInsets.only(left: 26),
+            child: Row(
+              children: [
+                Icon(f.isPage ? Icons.article_outlined : Icons.insert_drive_file_outlined,
+                    size: 16, color: scheme.onSurfaceVariant),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(f.url, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+                ),
+                if (f.isPage && f.hasOldVersion)
+                  TextButton(
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                    onPressed: () => showPageDiff(context, project, f.url),
+                    child: const Text('What changed'),
+                  ),
+                if (f.hasOldVersion)
+                  TextButton(
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                    onPressed: () => core.openSavedUrl(id: project.id, url: f.url, oldVersion: true),
+                    child: const Text('Before'),
+                  ),
+                TextButton(
+                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                  onPressed: () => core.openSavedUrl(id: project.id, url: f.url, oldVersion: false),
+                  child: const Text('Now'),
+                ),
+              ],
+            ),
+          ),
+        if (c.changed > c.changedFiles.length)
+          Padding(
+            padding: const EdgeInsets.only(left: 26, top: 2),
+            child: Text('…and ${formatCount(c.changed - c.changedFiles.length)} more', style: theme.textTheme.bodySmall),
+          ),
+        header('New', c.added, Icons.add_circle_outline, Colors.green.shade600),
+        for (final u in c.addedExamples) plain(u),
+        header('Gone from the site (the earlier copy is kept)', c.gone, Icons.remove_circle_outline, scheme.error),
+        for (final u in c.goneExamples) plain(u),
+        if (!project.settings.keepVersions)
+          Padding(
+            padding: const EdgeInsets.only(top: 20),
+            child: Text(
+              'Earlier versions aren’t kept for this copy. Turn on “Keep earlier versions” in Settings to compare pages after the next update.',
+              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ),
       ],
     );
   }

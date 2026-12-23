@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex};
 
 use rust_lib_sitestow::api::types::{CopySettings, ProjectState, SpeedMode};
 use rust_lib_sitestow::engine::crawler::{self, Job, RunMode};
-use rust_lib_sitestow::engine::store::Store;
+use rust_lib_sitestow::engine::store::{self, Store};
+use rust_lib_sitestow::engine::{archive, search};
 
 type Routes = Arc<Mutex<HashMap<String, (u16, String, Vec<u8>)>>>;
 
@@ -137,6 +138,38 @@ fn copies_a_site_and_updates_it() {
     assert!(read(&dir, &format!("{host}/about.html")).contains("rewritten"));
     assert_eq!(read(&dir, &format!("{host}/new.html")), "<meta charset=\"UTF-8\">brand new");
     assert!(dir.join(&host).join("docs/intro.html").exists(), "the earlier copy stays");
+
+    // The version the update replaced is kept, and the words that changed can be found.
+    let st = Store::open(&dir).unwrap();
+    let run: i64 = st.meta("last_update_run").unwrap().parse().unwrap();
+    let old = store::versions_dir(&dir, run).join(&host).join("about.html");
+    let old_text = std::fs::read_to_string(&old).expect("old version kept");
+    assert!(old_text.contains("About café") && old_text.contains("href=\"index.html\""), "{old_text}");
+    let (_, before) = search::page_text(old_text.as_bytes(), encoding_rs::UTF_8);
+    let (_, after) = search::page_text(read(&dir, &format!("{host}/about.html")).as_bytes(), encoding_rs::UTF_8);
+    let pieces = search::diff_words(&before, &after);
+    assert!(pieces.iter().any(|p| p.kind == 1 && p.text.contains("rewritten")));
+    assert!(pieces.iter().any(|p| p.kind == 2 && p.text.contains("café")));
+    assert_eq!(st.changed_files(run, 10), vec![(format!("http://127.0.0.1:{a}/about"), true)]);
+
+    // Every saved page is searchable.
+    let hits = st.search(&search::fts_query("rewritten").unwrap(), 10).unwrap();
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert_eq!(hits[0].local, format!("{host}/about.html"));
+    assert!(st.search(&search::fts_query("page 2").unwrap(), 10).unwrap()[0].url.contains("list?page=2"));
+    assert_eq!(st.list_pages(100).unwrap().len(), 6);
+    drop(st);
+
+    // And the whole copy exports as a web archive.
+    let warc = dir.join("copy.warc.gz");
+    let n = archive::export_warc(&dir, "Test", &warc).unwrap();
+    assert!(n >= 10, "{n} records");
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut flate2::read::MultiGzDecoder::new(std::fs::File::open(&warc).unwrap()), &mut text).unwrap();
+    assert!(text.starts_with("WARC/1.1\r\nWARC-Type: warcinfo"));
+    assert!(text.contains(&format!("WARC-Target-URI: http://127.0.0.1:{a}/old\r\n")));
+    assert!(text.contains("HTTP/1.1 301 Moved Permanently\r\nLocation: "));
+    assert!(text.contains("Content-Type: font/woff2\r\nContent-Length: 4\r\n\r\nFONT"));
 
     let _ = std::fs::remove_dir_all(&dir);
 }

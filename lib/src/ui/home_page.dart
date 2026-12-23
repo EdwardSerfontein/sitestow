@@ -6,6 +6,7 @@ import '../format.dart';
 import '../rust/api/types.dart';
 import 'copy_form.dart';
 import 'project_view.dart';
+import 'search_view.dart';
 import 'settings_dialog.dart';
 
 class HomePage extends StatelessWidget {
@@ -32,9 +33,11 @@ class HomePage extends StatelessWidget {
                   SizedBox(width: 330, child: _Sidebar(state: state)),
                   const VerticalDivider(width: 1),
                   Expanded(
-                    child: selected == null
-                        ? _Welcome(state: state)
-                        : ProjectView(key: ValueKey(selected.id), state: state, project: selected),
+                    child: state.searchQuery.trim().isNotEmpty
+                        ? SearchResultsView(state: state)
+                        : selected == null
+                            ? _Welcome(state: state)
+                            : ProjectView(key: ValueKey(selected.id), state: state, project: selected),
                   ),
                 ],
               );
@@ -46,13 +49,34 @@ class HomePage extends StatelessWidget {
   }
 }
 
-class _Sidebar extends StatelessWidget {
+class _Sidebar extends StatefulWidget {
   const _Sidebar({required this.state});
 
   final AppState state;
 
   @override
+  State<_Sidebar> createState() => _SidebarState();
+}
+
+class _SidebarState extends State<_Sidebar> {
+  final _search = TextEditingController();
+
+  AppState get state => widget.state;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    // Selecting a copy ends a search; keep the box in step.
+    if (state.searchQuery.isEmpty && _search.text.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && state.searchQuery.isEmpty) setState(_search.clear);
+      });
+    }
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Container(
@@ -85,6 +109,33 @@ class _Sidebar extends StatelessWidget {
               label: const Text('New copy'),
             ),
           ),
+          if (state.clipboardOffer != null) _ClipboardOffer(state: state),
+          if (state.projects.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: TextField(
+                controller: _search,
+                decoration: InputDecoration(
+                  hintText: 'Search all copies',
+                  prefixIcon: const Icon(Icons.search),
+                  isDense: true,
+                  filled: true,
+                  fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                  suffixIcon: _search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear',
+                          icon: const Icon(Icons.close),
+                          onPressed: () {
+                            _search.clear();
+                            state.search('');
+                          },
+                        ),
+                ),
+                onChanged: state.search,
+              ),
+            ),
           Expanded(
             child: state.projects.isEmpty
                 ? Padding(
@@ -99,6 +150,54 @@ class _Sidebar extends StatelessWidget {
                   ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ClipboardOffer extends StatelessWidget {
+  const _ClipboardOffer({required this.state});
+
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final url = state.clipboardOffer!;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 4, 6),
+        decoration: BoxDecoration(color: scheme.tertiaryContainer, borderRadius: BorderRadius.circular(14)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Icon(Icons.content_paste, size: 16, color: scheme.onTertiaryContainer),
+              const SizedBox(width: 6),
+              Text('Copy this site?', style: theme.textTheme.labelLarge?.copyWith(color: scheme.onTertiaryContainer)),
+            ]),
+            const SizedBox(height: 4),
+            Text(url,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onTertiaryContainer)),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(onPressed: state.dismissClipboardOffer, child: const Text('No thanks')),
+                TextButton(
+                  onPressed: () {
+                    state.dismissClipboardOffer();
+                    showCopyForm(context, state, initialUrl: url);
+                  },
+                  child: const Text('Copy it'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

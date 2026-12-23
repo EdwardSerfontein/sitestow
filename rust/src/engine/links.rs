@@ -243,6 +243,34 @@ pub fn process_html(
     encoding: &'static Encoding,
     resolve: Option<Resolver>,
 ) -> (Vec<FoundLink>, Vec<u8>) {
+    process_html_with(body, page_url, encoding, resolve, false)
+}
+
+/// Is this element a script, or a hint to load one?
+fn is_script(tag: &str, el: &Element) -> bool {
+    if tag == "script" {
+        // Data blocks (JSON-LD and the like) aren't programs; keep them.
+        let t = el.get_attribute("type").unwrap_or_default().to_ascii_lowercase();
+        return t.is_empty() || t.contains("javascript") || t == "module" || t.contains("ecmascript");
+    }
+    if tag == "link" {
+        let rel = el.get_attribute("rel").unwrap_or_default().to_ascii_lowercase();
+        let as_ = el.get_attribute("as").unwrap_or_default().to_ascii_lowercase();
+        return rel.contains("modulepreload") || ((rel.contains("preload") || rel.contains("prefetch")) && as_ == "script");
+    }
+    false
+}
+
+/// Like `process_html`; with `strip_scripts` the page's scripts are neither followed nor kept.
+/// Browser mode saves pages after their scripts ran, so running them again offline would
+/// only undo that work.
+pub fn process_html_with(
+    body: &[u8],
+    page_url: &Url,
+    encoding: &'static Encoding,
+    resolve: Option<Resolver>,
+    strip_scripts: bool,
+) -> (Vec<FoundLink>, Vec<u8>) {
     // lol_html needs an ASCII-compatible encoding; UTF-16 pages are converted to UTF-8 first.
     let (body, encoding): (std::borrow::Cow<[u8]>, _) = match AsciiCompatibleEncoding::new(encoding) {
         Some(e) => (std::borrow::Cow::Borrowed(body), e),
@@ -262,6 +290,12 @@ pub fn process_html(
                 element_content_handlers: vec![
                     element!("*", |el| {
                         let tag = el.tag_name().to_ascii_lowercase();
+                        if strip_scripts && is_script(&tag, el) {
+                            if rewriting {
+                                el.remove();
+                            }
+                            return Ok(());
+                        }
                         let mut c = ctx.borrow_mut();
 
                         if tag == "base" {
@@ -490,6 +524,18 @@ mod tests {
         let html = r#"<meta http-equiv="refresh" content="0; url=/new/">"#;
         let (found, _) = process_html(html.as_bytes(), &base(), encoding_rs::UTF_8, None);
         assert_eq!(found[0].url, "https://example.com/new/");
+    }
+
+    #[test]
+    fn browser_mode_drops_scripts_but_keeps_data() {
+        let html = r#"<head><script src="/app.js"></script><link rel="modulepreload" href="/m.js">
+<script type="application/ld+json">{"a":1}</script></head><body><script>boot()</script><p>Hi</p></body>"#;
+        let resolve = |_: &str| -> Option<String> { None };
+        let (found, out) = process_html_with(html.as_bytes(), &base(), encoding_rs::UTF_8, Some(&resolve), true);
+        let out = String::from_utf8(out).unwrap();
+        assert!(found.iter().all(|f| !f.url.ends_with(".js")), "{found:?}");
+        assert!(!out.contains("app.js") && !out.contains("boot()") && !out.contains("m.js"));
+        assert!(out.contains("ld+json") && out.contains("<p>Hi</p>"));
     }
 
     #[test]

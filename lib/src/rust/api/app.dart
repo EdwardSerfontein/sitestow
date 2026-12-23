@@ -104,6 +104,64 @@ Future<String> copyAddress({required PlatformInt64 id}) =>
 Future<String?> exportZip({required PlatformInt64 id}) =>
     RustLib.instance.api.crateApiAppExportZip(id: id);
 
+/// Save the copy as a web archive (WARC) file the user picks. Returns its path, or None.
+Future<String?> exportWarc({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiAppExportWarc(id: id);
+
+/// Search the saved pages of every copy (`project_id` None) or one copy. With an empty
+/// query and a copy, lists that copy's pages by title.
+Future<List<SearchHit>> searchCopies({
+  required String query,
+  PlatformInt64? projectId,
+  required int limit,
+}) => RustLib.instance.api.crateApiAppSearchCopies(
+  query: query,
+  projectId: projectId,
+  limit: limit,
+);
+
+/// Open one saved page in the browser, served from this computer.
+Future<void> openSavedPage({
+  required PlatformInt64 id,
+  required String localPath,
+}) =>
+    RustLib.instance.api.crateApiAppOpenSavedPage(id: id, localPath: localPath);
+
+/// Open the saved copy of an address (`old_version`: as it was before the last update).
+Future<void> openSavedUrl({
+  required PlatformInt64 id,
+  required String url,
+  required bool oldVersion,
+}) => RustLib.instance.api.crateApiAppOpenSavedUrl(
+  id: id,
+  url: url,
+  oldVersion: oldVersion,
+);
+
+/// What changed in a page's words at the last update.
+Future<PageDiff> pageDiff({required PlatformInt64 id, required String url}) =>
+    RustLib.instance.api.crateApiAppPageDiff(id: id, url: url);
+
+/// The browser browser mode and signing in use, if one is installed.
+String? browserName() => RustLib.instance.api.crateApiAppBrowserName();
+
+/// Open a browser window at the copy's site so the user can sign in.
+Future<void> signInStart({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiAppSignInStart(id: id);
+
+/// Keep the sign-in for this copy and close the window. Returns the number of cookies kept.
+Future<int> signInFinish({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiAppSignInFinish(id: id);
+
+Future<void> signInCancel() => RustLib.instance.api.crateApiAppSignInCancel();
+
+Future<void> forgetSignIn({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiAppForgetSignIn(id: id);
+
+/// Start the scheduled updates that are due; returns the copies started.
+Future<Int64List> runDueUpdates() =>
+    RustLib.instance.api.crateApiAppRunDueUpdates();
+
 Future<String?> pickFolder({String? initial}) =>
     RustLib.instance.api.crateApiAppPickFolder(initial: initial);
 

@@ -55,10 +55,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChangeReport dco_decode_change_report(dynamic raw);
 
   @protected
+  ChangedFile dco_decode_changed_file(dynamic raw);
+
+  @protected
   CopyProgress dco_decode_copy_progress(dynamic raw);
 
   @protected
   CopySettings dco_decode_copy_settings(dynamic raw);
+
+  @protected
+  DiffPiece dco_decode_diff_piece(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -68,6 +74,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<ChangedFile> dco_decode_list_changed_file(dynamic raw);
+
+  @protected
+  List<DiffPiece> dco_decode_list_diff_piece(dynamic raw);
+
+  @protected
+  Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
@@ -82,6 +97,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SavedFile> dco_decode_list_saved_file(dynamic raw);
 
   @protected
+  List<SearchHit> dco_decode_list_search_hit(dynamic raw);
+
+  @protected
   List<SkipGroup> dco_decode_list_skip_group(dynamic raw);
 
   @protected
@@ -92,6 +110,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  PageDiff dco_decode_page_diff(dynamic raw);
 
   @protected
   Problem dco_decode_problem(dynamic raw);
@@ -115,6 +136,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ScopePreview dco_decode_scope_preview(dynamic raw);
 
   @protected
+  SearchHit dco_decode_search_hit(dynamic raw);
+
+  @protected
   SkipGroup dco_decode_skip_group(dynamic raw);
 
   @protected
@@ -128,6 +152,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  UpdateSchedule dco_decode_update_schedule(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -166,10 +193,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChangeReport sse_decode_change_report(SseDeserializer deserializer);
 
   @protected
+  ChangedFile sse_decode_changed_file(SseDeserializer deserializer);
+
+  @protected
   CopyProgress sse_decode_copy_progress(SseDeserializer deserializer);
 
   @protected
   CopySettings sse_decode_copy_settings(SseDeserializer deserializer);
+
+  @protected
+  DiffPiece sse_decode_diff_piece(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -179,6 +212,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<ChangedFile> sse_decode_list_changed_file(SseDeserializer deserializer);
+
+  @protected
+  List<DiffPiece> sse_decode_list_diff_piece(SseDeserializer deserializer);
+
+  @protected
+  Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -193,6 +235,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SavedFile> sse_decode_list_saved_file(SseDeserializer deserializer);
 
   @protected
+  List<SearchHit> sse_decode_list_search_hit(SseDeserializer deserializer);
+
+  @protected
   List<SkipGroup> sse_decode_list_skip_group(SseDeserializer deserializer);
 
   @protected
@@ -205,6 +250,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  PageDiff sse_decode_page_diff(SseDeserializer deserializer);
 
   @protected
   Problem sse_decode_problem(SseDeserializer deserializer);
@@ -228,6 +276,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ScopePreview sse_decode_scope_preview(SseDeserializer deserializer);
 
   @protected
+  SearchHit sse_decode_search_hit(SseDeserializer deserializer);
+
+  @protected
   SkipGroup sse_decode_skip_group(SseDeserializer deserializer);
 
   @protected
@@ -241,6 +292,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  UpdateSchedule sse_decode_update_schedule(SseDeserializer deserializer);
 
   @protected
   void sse_encode_AnyhowException(
@@ -291,10 +345,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_change_report(ChangeReport self, SseSerializer serializer);
 
   @protected
+  void sse_encode_changed_file(ChangedFile self, SseSerializer serializer);
+
+  @protected
   void sse_encode_copy_progress(CopyProgress self, SseSerializer serializer);
 
   @protected
   void sse_encode_copy_settings(CopySettings self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_diff_piece(DiffPiece self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -304,6 +364,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_changed_file(
+    List<ChangedFile> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_diff_piece(
+    List<DiffPiece> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_i_64_strict(
+    Int64List self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_prim_u_8_strict(
@@ -327,6 +405,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_search_hit(
+    List<SearchHit> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_skip_group(
     List<SkipGroup> self,
     SseSerializer serializer,
@@ -346,6 +430,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     PlatformInt64? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_page_diff(PageDiff self, SseSerializer serializer);
 
   @protected
   void sse_encode_problem(Problem self, SseSerializer serializer);
@@ -372,6 +459,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_scope_preview(ScopePreview self, SseSerializer serializer);
 
   @protected
+  void sse_encode_search_hit(SearchHit self, SseSerializer serializer);
+
+  @protected
   void sse_encode_skip_group(SkipGroup self, SseSerializer serializer);
 
   @protected
@@ -385,6 +475,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_schedule(
+    UpdateSchedule self,
+    SseSerializer serializer,
+  );
 }
 
 // Section: wire_class

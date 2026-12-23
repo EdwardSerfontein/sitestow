@@ -11,6 +11,10 @@ use anyhow::Result;
 
 static PORT: OnceLock<u16> = OnceLock::new();
 
+/// `/<id>/_old/<run>/<file>` serves the version of a file that update `<run>` replaced, or
+/// the current file when it didn't change, so an old page's links keep working.
+pub const OLD_PREFIX: &str = "_old/";
+
 /// Finds a project's folder by its id.
 pub type FolderLookup = fn(i64) -> Option<PathBuf>;
 
@@ -110,11 +114,17 @@ fn serve(request: tiny_http::Request, lookup: FolderLookup) -> Result<()> {
     let url = request.url().to_string();
     let trimmed = url.trim_start_matches('/');
     let (id, rest) = trimmed.split_once('/').unwrap_or((trimmed, ""));
-    let file = id
-        .parse::<i64>()
-        .ok()
-        .and_then(lookup)
-        .and_then(|root| resolve(&root, rest));
+    let file = id.parse::<i64>().ok().and_then(lookup).and_then(|root| {
+        if let Some(old) = rest.strip_prefix(OLD_PREFIX) {
+            let (run, path) = old.split_once('/').unwrap_or((old, ""));
+            if run.is_empty() || !run.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let versions = super::store::versions_dir(&root, run.parse().ok()?);
+            return resolve(&versions, path).or_else(|| resolve(&root, path));
+        }
+        resolve(&root, rest)
+    });
     let Some(file) = file else {
         let body = "<!doctype html><meta charset=utf-8><title>Not in the copy</title>\
             <body style=\"font-family:system-ui,sans-serif;margin:3em\"><h1>Not in the copy</h1>\
