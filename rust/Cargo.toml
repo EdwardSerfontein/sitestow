@@ -1,6 +1,6 @@
 [package]
 name = "rust_lib_sitestow"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 license = "GPL-3.0-only"
 
@@ -25,6 +25,8 @@ dirs = "5"
 rfd = "0.15"
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 similar = "2"
+dom_smoothie = "0.20"
+dom_query = "0.30"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

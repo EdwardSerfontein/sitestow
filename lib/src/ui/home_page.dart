@@ -6,6 +6,8 @@ import '../format.dart';
 import '../rust/api/types.dart';
 import 'copy_form.dart';
 import 'project_view.dart';
+import 'reading/reading_dialogs.dart';
+import 'reading/reading_page.dart';
 import 'search_view.dart';
 import 'settings_dialog.dart';
 
@@ -18,13 +20,15 @@ class HomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyN, control: true): () => showCopyForm(context, state),
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true): () => state.readingMode
+            ? showSaveArticleDialog(context, state.reading)
+            : showCopyForm(context, state),
       },
       child: Focus(
         autofocus: true,
         child: Scaffold(
           body: ListenableBuilder(
-            listenable: state,
+            listenable: Listenable.merge([state, state.reading]),
             builder: (context, _) {
               final selected = state.selected;
               return Row(
@@ -33,7 +37,9 @@ class HomePage extends StatelessWidget {
                   SizedBox(width: 330, child: _Sidebar(state: state)),
                   const VerticalDivider(width: 1),
                   Expanded(
-                    child: state.searchQuery.trim().isNotEmpty
+                    child: state.readingMode
+                        ? ReadingMain(reading: state.reading)
+                        : state.searchQuery.trim().isNotEmpty
                         ? SearchResultsView(state: state)
                         : selected == null
                             ? _Welcome(state: state)
@@ -60,14 +66,36 @@ class _Sidebar extends StatefulWidget {
 
 class _SidebarState extends State<_Sidebar> {
   final _search = TextEditingController();
+  final _readSearch = TextEditingController();
 
   AppState get state => widget.state;
 
   @override
   void dispose() {
     _search.dispose();
+    _readSearch.dispose();
     super.dispose();
   }
+
+  InputDecoration _searchDecoration(ColorScheme scheme, String hint, TextEditingController c, VoidCallback onClear) =>
+      InputDecoration(
+        hintText: hint,
+        prefixIcon: const Icon(Icons.search),
+        isDense: true,
+        filled: true,
+        fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+        suffixIcon: c.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear',
+                icon: const Icon(Icons.close),
+                onPressed: () {
+                  c.clear();
+                  onClear();
+                },
+              ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +105,12 @@ class _SidebarState extends State<_Sidebar> {
         if (mounted && state.searchQuery.isEmpty) setState(_search.clear);
       });
     }
+    if (state.reading.query.isEmpty && _readSearch.text.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && state.reading.query.isEmpty) setState(_readSearch.clear);
+      });
+    }
+    final reading = state.readingMode;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Container(
@@ -102,53 +136,66 @@ class _SidebarState extends State<_Sidebar> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: false, icon: Icon(Icons.public), label: Text('Websites')),
+                ButtonSegment(value: true, icon: Icon(Icons.chrome_reader_mode_outlined), label: Text('Reading list')),
+              ],
+              selected: {reading},
+              onSelectionChanged: (s) => state.setReadingMode(s.first),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: FilledButton.icon(
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
-              onPressed: () => showCopyForm(context, state),
+              onPressed: () => reading ? showSaveArticleDialog(context, state.reading) : showCopyForm(context, state),
               icon: const Icon(Icons.add),
-              label: const Text('New copy'),
+              label: Text(reading ? 'Save an article' : 'New copy'),
             ),
           ),
           if (state.clipboardOffer != null) _ClipboardOffer(state: state),
-          if (state.projects.isNotEmpty)
+          if (reading) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
               child: TextField(
-                controller: _search,
-                decoration: InputDecoration(
-                  hintText: 'Search all copies',
-                  prefixIcon: const Icon(Icons.search),
-                  isDense: true,
-                  filled: true,
-                  fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
-                  suffixIcon: _search.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: 'Clear',
-                          icon: const Icon(Icons.close),
-                          onPressed: () {
-                            _search.clear();
-                            state.search('');
-                          },
-                        ),
-                ),
-                onChanged: state.search,
+                controller: _readSearch,
+                decoration: _searchDecoration(scheme, 'Search the reading list', _readSearch, () => state.reading.search('')),
+                onChanged: (q) {
+                  setState(() {});
+                  state.reading.search(q);
+                },
               ),
             ),
-          Expanded(
-            child: state.projects.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text('Your website copies will be listed here.',
-                        textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant)),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
-                    itemCount: state.projects.length,
-                    itemBuilder: (context, i) => _ProjectTile(state: state, project: state.projects[i]),
-                  ),
-          ),
+            Expanded(child: ReadingNav(reading: state.reading)),
+          ] else ...[
+            if (state.projects.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: TextField(
+                  controller: _search,
+                  decoration: _searchDecoration(scheme, 'Search all copies and articles', _search, () => state.search('')),
+                  onChanged: (q) {
+                    setState(() {});
+                    state.search(q);
+                  },
+                ),
+              ),
+            Expanded(
+              child: state.projects.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text('Your website copies will be listed here.',
+                          textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant)),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                      itemCount: state.projects.length,
+                      itemBuilder: (context, i) => _ProjectTile(state: state, project: state.projects[i]),
+                    ),
+            ),
+          ],
         ],
       ),
     );
@@ -176,15 +223,15 @@ class _ClipboardOffer extends StatelessWidget {
             Row(children: [
               Icon(Icons.content_paste, size: 16, color: scheme.onTertiaryContainer),
               const SizedBox(width: 6),
-              Text('Copy this site?', style: theme.textTheme.labelLarge?.copyWith(color: scheme.onTertiaryContainer)),
+              Text('Web address copied', style: theme.textTheme.labelLarge?.copyWith(color: scheme.onTertiaryContainer)),
             ]),
             const SizedBox(height: 4),
             Text(url,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.onTertiaryContainer)),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            Wrap(
+              alignment: WrapAlignment.end,
               children: [
                 TextButton(onPressed: state.dismissClipboardOffer, child: const Text('No thanks')),
                 TextButton(
@@ -192,7 +239,29 @@ class _ClipboardOffer extends StatelessWidget {
                     state.dismissClipboardOffer();
                     showCopyForm(context, state, initialUrl: url);
                   },
-                  child: const Text('Copy it'),
+                  child: const Text('Copy the site'),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    state.dismissClipboardOffer();
+                    final messenger = ScaffoldMessenger.of(context);
+                    try {
+                      final r = await state.reading.save(url, const []);
+                      messenger.showSnackBar(SnackBar(
+                        content: Text(r.isNew ? 'Saving the article to your reading list…' : 'Already in your reading list'),
+                        action: SnackBarAction(
+                          label: 'Open',
+                          onPressed: () {
+                            state.setReadingMode(true);
+                            state.reading.open(r.article.id);
+                          },
+                        ),
+                      ));
+                    } catch (e) {
+                      messenger.showSnackBar(SnackBar(content: Text('$e')));
+                    }
+                  },
+                  child: const Text('Save article'),
                 ),
               ],
             ),

@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class AppSettings {
   /// Where new copies are saved.
@@ -41,6 +41,239 @@ class AppSettings {
           notifyOnFinish == other.notifyOnFinish &&
           defaultSpeed == other.defaultSpeed &&
           startWithWindows == other.startWithWindows;
+}
+
+class Article {
+  final PlatformInt64 id;
+  final String url;
+  final String title;
+  final String site;
+  final String? byline;
+  final String excerpt;
+  final String? published;
+
+  /// The article's folder.
+  final String folder;
+
+  /// Full path of the cover picture, when there is one.
+  final String? coverPath;
+  final int words;
+  final int minutes;
+  final PlatformInt64 addedAt;
+  final ArticleState state;
+
+  /// Why saving failed, or a note about the article.
+  final String message;
+  final bool archived;
+  final bool favourite;
+
+  /// How far it has been read, 0–1.
+  final double progress;
+  final List<String> tags;
+  final int highlights;
+
+  /// A file that isn't a web page (a PDF…): its full path. The reader offers to open it.
+  final String? filePath;
+
+  /// From a search: the matched words, marked with U+E000 and U+E001.
+  final String snippet;
+
+  const Article({
+    required this.id,
+    required this.url,
+    required this.title,
+    required this.site,
+    this.byline,
+    required this.excerpt,
+    this.published,
+    required this.folder,
+    this.coverPath,
+    required this.words,
+    required this.minutes,
+    required this.addedAt,
+    required this.state,
+    required this.message,
+    required this.archived,
+    required this.favourite,
+    required this.progress,
+    required this.tags,
+    required this.highlights,
+    this.filePath,
+    required this.snippet,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      url.hashCode ^
+      title.hashCode ^
+      site.hashCode ^
+      byline.hashCode ^
+      excerpt.hashCode ^
+      published.hashCode ^
+      folder.hashCode ^
+      coverPath.hashCode ^
+      words.hashCode ^
+      minutes.hashCode ^
+      addedAt.hashCode ^
+      state.hashCode ^
+      message.hashCode ^
+      archived.hashCode ^
+      favourite.hashCode ^
+      progress.hashCode ^
+      tags.hashCode ^
+      highlights.hashCode ^
+      filePath.hashCode ^
+      snippet.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Article &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          url == other.url &&
+          title == other.title &&
+          site == other.site &&
+          byline == other.byline &&
+          excerpt == other.excerpt &&
+          published == other.published &&
+          folder == other.folder &&
+          coverPath == other.coverPath &&
+          words == other.words &&
+          minutes == other.minutes &&
+          addedAt == other.addedAt &&
+          state == other.state &&
+          message == other.message &&
+          archived == other.archived &&
+          favourite == other.favourite &&
+          progress == other.progress &&
+          tags == other.tags &&
+          highlights == other.highlights &&
+          filePath == other.filePath &&
+          snippet == other.snippet;
+}
+
+class ArticleBlock {
+  final BlockKind kind;
+  final int level;
+  final String marker;
+  final List<TextRun> spans;
+  final String? image;
+  final String alt;
+
+  const ArticleBlock({
+    required this.kind,
+    required this.level,
+    required this.marker,
+    required this.spans,
+    this.image,
+    required this.alt,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^
+      level.hashCode ^
+      marker.hashCode ^
+      spans.hashCode ^
+      image.hashCode ^
+      alt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ArticleBlock &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          level == other.level &&
+          marker == other.marker &&
+          spans == other.spans &&
+          image == other.image &&
+          alt == other.alt;
+}
+
+class ArticleContent {
+  final Article article;
+  final List<ArticleBlock> blocks;
+  final List<Highlight> highlights;
+
+  const ArticleContent({
+    required this.article,
+    required this.blocks,
+    required this.highlights,
+  });
+
+  @override
+  int get hashCode => article.hashCode ^ blocks.hashCode ^ highlights.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ArticleContent &&
+          runtimeType == other.runtimeType &&
+          article == other.article &&
+          blocks == other.blocks &&
+          highlights == other.highlights;
+}
+
+enum ArticleSort { newest, oldest, shortest, longest }
+
+enum ArticleState {
+  /// Waiting or being saved.
+  saving,
+  ready,
+  failed,
+}
+
+enum BlockKind {
+  paragraph,
+
+  /// `level` 2–4.
+  heading,
+
+  /// `level` = how deeply quoted.
+  quote,
+  code,
+
+  /// `level` = how deeply nested; `marker` = "•", "3." or "" for a follow-on paragraph.
+  listItem,
+
+  /// `image` = the saved picture (relative to the article's folder) or an online address.
+  image,
+  caption,
+  rule,
+}
+
+/// Saving from the web browser with a bookmark.
+class BrowserSaving {
+  /// The bookmark's address (`javascript:…`).
+  final String bookmarklet;
+
+  /// A page to open in the browser that shows the button to drag to the bookmarks bar.
+  final String setupPage;
+
+  /// The bookmark keeps working after Sitestow restarts (it got its usual port).
+  final bool stable;
+
+  const BrowserSaving({
+    required this.bookmarklet,
+    required this.setupPage,
+    required this.stable,
+  });
+
+  @override
+  int get hashCode =>
+      bookmarklet.hashCode ^ setupPage.hashCode ^ stable.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BrowserSaving &&
+          runtimeType == other.runtimeType &&
+          bookmarklet == other.bookmarklet &&
+          setupPage == other.setupPage &&
+          stable == other.stable;
 }
 
 /// What an update found compared with the copy before it.
@@ -325,6 +558,113 @@ class DiffPiece {
           text == other.text;
 }
 
+class Highlight {
+  final PlatformInt64 id;
+  final PlatformInt64 articleId;
+  final int startBlock;
+  final int startOffset;
+  final int endBlock;
+  final int endOffset;
+  final String text;
+  final String note;
+
+  /// 0 yellow, 1 green, 2 blue, 3 pink.
+  final int color;
+  final PlatformInt64 createdAt;
+
+  const Highlight({
+    required this.id,
+    required this.articleId,
+    required this.startBlock,
+    required this.startOffset,
+    required this.endBlock,
+    required this.endOffset,
+    required this.text,
+    required this.note,
+    required this.color,
+    required this.createdAt,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      articleId.hashCode ^
+      startBlock.hashCode ^
+      startOffset.hashCode ^
+      endBlock.hashCode ^
+      endOffset.hashCode ^
+      text.hashCode ^
+      note.hashCode ^
+      color.hashCode ^
+      createdAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Highlight &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          articleId == other.articleId &&
+          startBlock == other.startBlock &&
+          startOffset == other.startOffset &&
+          endBlock == other.endBlock &&
+          endOffset == other.endOffset &&
+          text == other.text &&
+          note == other.note &&
+          color == other.color &&
+          createdAt == other.createdAt;
+}
+
+/// A highlight with the article it is in, for the Highlights page.
+class HighlightEntry {
+  final Highlight highlight;
+  final String articleTitle;
+  final String articleSite;
+
+  const HighlightEntry({
+    required this.highlight,
+    required this.articleTitle,
+    required this.articleSite,
+  });
+
+  @override
+  int get hashCode =>
+      highlight.hashCode ^ articleTitle.hashCode ^ articleSite.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HighlightEntry &&
+          runtimeType == other.runtimeType &&
+          highlight == other.highlight &&
+          articleTitle == other.articleTitle &&
+          articleSite == other.articleSite;
+}
+
+class ImportSummary {
+  final int found;
+  final int added;
+  final int alreadySaved;
+
+  const ImportSummary({
+    required this.found,
+    required this.added,
+    required this.alreadySaved,
+  });
+
+  @override
+  int get hashCode => found.hashCode ^ added.hashCode ^ alreadySaved.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ImportSummary &&
+          runtimeType == other.runtimeType &&
+          found == other.found &&
+          added == other.added &&
+          alreadySaved == other.alreadySaved;
+}
+
 /// What changed in a page's text between the kept earlier version and now.
 class PageDiff {
   final String url;
@@ -510,6 +850,144 @@ enum ProjectState {
   failed,
 }
 
+class ReaderPrefs {
+  /// Text size in points.
+  final double fontSize;
+  final bool serif;
+
+  /// Widest line, in logical pixels.
+  final double width;
+
+  /// 0 follow the app, 1 light, 2 sepia, 3 dark.
+  final int theme;
+  final double lineHeight;
+
+  /// Reading aloud: -10 (slow) … 10 (fast).
+  final int speechRate;
+
+  const ReaderPrefs({
+    required this.fontSize,
+    required this.serif,
+    required this.width,
+    required this.theme,
+    required this.lineHeight,
+    required this.speechRate,
+  });
+
+  @override
+  int get hashCode =>
+      fontSize.hashCode ^
+      serif.hashCode ^
+      width.hashCode ^
+      theme.hashCode ^
+      lineHeight.hashCode ^
+      speechRate.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReaderPrefs &&
+          runtimeType == other.runtimeType &&
+          fontSize == other.fontSize &&
+          serif == other.serif &&
+          width == other.width &&
+          theme == other.theme &&
+          lineHeight == other.lineHeight &&
+          speechRate == other.speechRate;
+}
+
+class ReadingCounts {
+  final int unread;
+  final int favourites;
+  final int archived;
+  final int all;
+  final int highlights;
+  final int saving;
+  final List<TagCount> tags;
+
+  const ReadingCounts({
+    required this.unread,
+    required this.favourites,
+    required this.archived,
+    required this.all,
+    required this.highlights,
+    required this.saving,
+    required this.tags,
+  });
+
+  @override
+  int get hashCode =>
+      unread.hashCode ^
+      favourites.hashCode ^
+      archived.hashCode ^
+      all.hashCode ^
+      highlights.hashCode ^
+      saving.hashCode ^
+      tags.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReadingCounts &&
+          runtimeType == other.runtimeType &&
+          unread == other.unread &&
+          favourites == other.favourites &&
+          archived == other.archived &&
+          all == other.all &&
+          highlights == other.highlights &&
+          saving == other.saving &&
+          tags == other.tags;
+}
+
+/// Something happened to an article (saved, failed, added from the browser…).
+class ReadingEvent {
+  final PlatformInt64 articleId;
+  final ArticleState state;
+  final String title;
+  final String message;
+
+  const ReadingEvent({
+    required this.articleId,
+    required this.state,
+    required this.title,
+    required this.message,
+  });
+
+  @override
+  int get hashCode =>
+      articleId.hashCode ^ state.hashCode ^ title.hashCode ^ message.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReadingEvent &&
+          runtimeType == other.runtimeType &&
+          articleId == other.articleId &&
+          state == other.state &&
+          title == other.title &&
+          message == other.message;
+}
+
+enum ReadingView { unread, favourites, archive, all }
+
+class SaveResult {
+  final Article article;
+  final bool isNew;
+
+  const SaveResult({required this.article, required this.isNew});
+
+  @override
+  int get hashCode => article.hashCode ^ isNew.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SaveResult &&
+          runtimeType == other.runtimeType &&
+          article == other.article &&
+          isNew == other.isNew;
+}
+
 class SavedFile {
   final String url;
   final String localPath;
@@ -663,6 +1141,59 @@ enum SpeedMode {
 
   /// 8 connections, no pause. For your own or large, well-provisioned sites.
   fast,
+}
+
+class TagCount {
+  final String tag;
+  final int count;
+
+  const TagCount({required this.tag, required this.count});
+
+  @override
+  int get hashCode => tag.hashCode ^ count.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TagCount &&
+          runtimeType == other.runtimeType &&
+          tag == other.tag &&
+          count == other.count;
+}
+
+class TextRun {
+  final String text;
+  final bool bold;
+  final bool italic;
+  final bool code;
+  final String? link;
+
+  const TextRun({
+    required this.text,
+    required this.bold,
+    required this.italic,
+    required this.code,
+    this.link,
+  });
+
+  @override
+  int get hashCode =>
+      text.hashCode ^
+      bold.hashCode ^
+      italic.hashCode ^
+      code.hashCode ^
+      link.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TextRun &&
+          runtimeType == other.runtimeType &&
+          text == other.text &&
+          bold == other.bold &&
+          italic == other.italic &&
+          code == other.code &&
+          link == other.link;
 }
 
 /// How often a copy refreshes itself from the site (while Sitestow is open).

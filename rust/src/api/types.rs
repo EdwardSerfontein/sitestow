@@ -252,3 +252,189 @@ pub struct AppSettings {
     /// Start Sitestow (minimized) when Windows starts, so scheduled updates run.
     pub start_with_windows: bool,
 }
+
+// ------------------------------------------------------------------------------ reading list
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockKind {
+    Paragraph,
+    /// `level` 2–4.
+    Heading,
+    /// `level` = how deeply quoted.
+    Quote,
+    Code,
+    /// `level` = how deeply nested; `marker` = "•", "3." or "" for a follow-on paragraph.
+    ListItem,
+    /// `image` = the saved picture (relative to the article's folder) or an online address.
+    Image,
+    Caption,
+    Rule,
+}
+
+#[derive(Debug, Clone)]
+pub struct TextRun {
+    pub text: String,
+    pub bold: bool,
+    pub italic: bool,
+    pub code: bool,
+    pub link: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ArticleBlock {
+    pub kind: BlockKind,
+    pub level: u32,
+    pub marker: String,
+    pub spans: Vec<TextRun>,
+    pub image: Option<String>,
+    pub alt: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArticleState {
+    /// Waiting or being saved.
+    Saving,
+    Ready,
+    Failed,
+}
+
+#[derive(Debug, Clone)]
+pub struct Article {
+    pub id: i64,
+    pub url: String,
+    pub title: String,
+    pub site: String,
+    pub byline: Option<String>,
+    pub excerpt: String,
+    pub published: Option<String>,
+    /// The article's folder.
+    pub folder: String,
+    /// Full path of the cover picture, when there is one.
+    pub cover_path: Option<String>,
+    pub words: u32,
+    pub minutes: u32,
+    pub added_at: i64,
+    pub state: ArticleState,
+    /// Why saving failed, or a note about the article.
+    pub message: String,
+    pub archived: bool,
+    pub favourite: bool,
+    /// How far it has been read, 0–1.
+    pub progress: f64,
+    pub tags: Vec<String>,
+    pub highlights: u32,
+    /// A file that isn't a web page (a PDF…): its full path. The reader offers to open it.
+    pub file_path: Option<String>,
+    /// From a search: the matched words, marked with U+E000 and U+E001.
+    pub snippet: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Highlight {
+    pub id: i64,
+    pub article_id: i64,
+    pub start_block: u32,
+    pub start_offset: u32,
+    pub end_block: u32,
+    pub end_offset: u32,
+    pub text: String,
+    pub note: String,
+    /// 0 yellow, 1 green, 2 blue, 3 pink.
+    pub color: i32,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct ArticleContent {
+    pub article: Article,
+    pub blocks: Vec<ArticleBlock>,
+    pub highlights: Vec<Highlight>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadingView {
+    Unread,
+    Favourites,
+    Archive,
+    All,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArticleSort {
+    Newest,
+    Oldest,
+    Shortest,
+    Longest,
+}
+
+#[derive(Debug, Clone)]
+pub struct TagCount {
+    pub tag: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct ReadingCounts {
+    pub unread: u32,
+    pub favourites: u32,
+    pub archived: u32,
+    pub all: u32,
+    pub highlights: u32,
+    pub saving: u32,
+    pub tags: Vec<TagCount>,
+}
+
+/// A highlight with the article it is in, for the Highlights page.
+#[derive(Debug, Clone)]
+pub struct HighlightEntry {
+    pub highlight: Highlight,
+    pub article_title: String,
+    pub article_site: String,
+}
+
+/// Something happened to an article (saved, failed, added from the browser…).
+#[derive(Debug, Clone)]
+pub struct ReadingEvent {
+    pub article_id: i64,
+    pub state: ArticleState,
+    pub title: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct ImportSummary {
+    pub found: u32,
+    pub added: u32,
+    pub already_saved: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct ReaderPrefs {
+    /// Text size in points.
+    pub font_size: f64,
+    pub serif: bool,
+    /// Widest line, in logical pixels.
+    pub width: f64,
+    /// 0 follow the app, 1 light, 2 sepia, 3 dark.
+    pub theme: i32,
+    pub line_height: f64,
+    /// Reading aloud: -10 (slow) … 10 (fast).
+    pub speech_rate: i32,
+}
+
+/// Saving from the web browser with a bookmark.
+#[derive(Debug, Clone)]
+pub struct BrowserSaving {
+    /// The bookmark's address (`javascript:…`).
+    pub bookmarklet: String,
+    /// A page to open in the browser that shows the button to drag to the bookmarks bar.
+    pub setup_page: String,
+    /// The bookmark keeps working after Sitestow restarts (it got its usual port).
+    pub stable: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct SaveResult {
+    pub article: Article,
+    pub is_new: bool,
+}

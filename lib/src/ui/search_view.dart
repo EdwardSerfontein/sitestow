@@ -130,6 +130,7 @@ class SearchResultsView extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final hits = state.searchResults;
+    final articles = state.articleResults ?? const <Article>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -151,8 +152,10 @@ class SearchResultsView extends StatelessWidget {
           child: Text(
             hits == null
                 ? 'Looking for “${state.searchQuery}”…'
-                : hits.isEmpty
-                    ? 'No saved page mentions “${state.searchQuery}”.'
+                : hits.isEmpty && articles.isEmpty
+                    ? 'No saved page or article mentions “${state.searchQuery}”.'
+                    : hits.isEmpty
+                    ? '${plural(articles.length, 'article')} mention “${state.searchQuery}”.'
                     : '${plural(hits.length, 'page')}${hits.length >= 200 ? ' (the best 200)' : ''} mention “${state.searchQuery}”. Click one to open it from the copy.',
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
@@ -161,11 +164,54 @@ class SearchResultsView extends StatelessWidget {
         Expanded(
           child: hits == null
               ? const SizedBox.shrink()
-              : ListView.separated(
+              : ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                  itemCount: hits.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 2),
-                  itemBuilder: (context, i) => _HitTile(hit: hits[i]),
+                  children: [
+                    if (articles.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                        child: Text('In your reading list (${articles.length})',
+                            style: theme.textTheme.titleSmall?.copyWith(color: scheme.onSurfaceVariant)),
+                      ),
+                      for (final a in articles.take(20))
+                        InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () {
+                            state.setReadingMode(true);
+                            state.reading.open(a.id);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(children: [
+                                  Icon(Icons.chrome_reader_mode_outlined, size: 16, color: scheme.primary),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.titleSmall?.copyWith(color: scheme.primary)),
+                                  ),
+                                ]),
+                                const SizedBox(height: 2),
+                                Text(a.site, style: theme.textTheme.bodySmall?.copyWith(color: scheme.outline)),
+                                if (a.snippet.trim().isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Snippet(text: a.snippet, maxLines: 2),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      if (hits.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 16, 12, 4),
+                          child: Text('In your website copies (${hits.length})',
+                              style: theme.textTheme.titleSmall?.copyWith(color: scheme.onSurfaceVariant)),
+                        ),
+                    ],
+                    for (final h in hits) _HitTile(hit: h),
+                  ],
                 ),
         ),
       ],

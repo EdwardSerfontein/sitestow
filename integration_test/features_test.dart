@@ -76,7 +76,7 @@ void main() {
     expect(find.text('Roses'), findsOneWidget);
 
     // ---- search every copy from the sidebar
-    await tester.enterText(find.widgetWithText(TextField, 'Search all copies'), 'tulip');
+    await tester.enterText(find.widgetWithText(TextField, 'Search all copies and articles'), 'tulip');
     await _until(tester, () => find.textContaining('mention “tulip”').evaluate().isNotEmpty, what: 'search results');
     expect(find.text('Search your copies'), findsOneWidget);
     expect(find.text('Tulips'), findsOneWidget);
@@ -138,16 +138,17 @@ void main() {
     state.clipboardOffer = 'https://example.org/docs/';
     state.search('');
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Copy this site?'), findsOneWidget);
+    expect(find.text('Web address copied'), findsOneWidget);
+    expect(find.text('Save article'), findsOneWidget);
     await tester.tap(find.text('No thanks'));
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Copy this site?'), findsNothing);
+    expect(find.text('Web address copied'), findsNothing);
 
     // ---- settings: start with Windows (shown, not changed)
     await tester.tap(find.byTooltip('Settings'));
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Start Sitestow with Windows'), findsOneWidget);
-    expect(find.text('Sitestow 1.1 · free software under the GPL-3.0'), findsOneWidget);
+    expect(find.text('Sitestow 1.2 · free software under the GPL-3.0'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pump(const Duration(seconds: 1));
 

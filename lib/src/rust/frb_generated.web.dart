@@ -33,10 +33,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<ReadingEvent> dco_decode_StreamSink_reading_event_Sse(
+    dynamic raw,
+  );
+
+  @protected
   String dco_decode_String(dynamic raw);
 
   @protected
   AppSettings dco_decode_app_settings(dynamic raw);
+
+  @protected
+  Article dco_decode_article(dynamic raw);
+
+  @protected
+  ArticleBlock dco_decode_article_block(dynamic raw);
+
+  @protected
+  ArticleContent dco_decode_article_content(dynamic raw);
+
+  @protected
+  ArticleSort dco_decode_article_sort(dynamic raw);
+
+  @protected
+  ArticleState dco_decode_article_state(dynamic raw);
+
+  @protected
+  BlockKind dco_decode_block_kind(dynamic raw);
 
   @protected
   bool dco_decode_bool(dynamic raw);
@@ -54,6 +77,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  ImportSummary dco_decode_box_autoadd_import_summary(dynamic raw);
+
+  @protected
+  ReaderPrefs dco_decode_box_autoadd_reader_prefs(dynamic raw);
+
+  @protected
+  BrowserSaving dco_decode_browser_saving(dynamic raw);
+
+  @protected
   ChangeReport dco_decode_change_report(dynamic raw);
 
   @protected
@@ -69,19 +101,43 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiffPiece dco_decode_diff_piece(dynamic raw);
 
   @protected
+  double dco_decode_f_64(dynamic raw);
+
+  @protected
+  Highlight dco_decode_highlight(dynamic raw);
+
+  @protected
+  HighlightEntry dco_decode_highlight_entry(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  ImportSummary dco_decode_import_summary(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<Article> dco_decode_list_article(dynamic raw);
+
+  @protected
+  List<ArticleBlock> dco_decode_list_article_block(dynamic raw);
 
   @protected
   List<ChangedFile> dco_decode_list_changed_file(dynamic raw);
 
   @protected
   List<DiffPiece> dco_decode_list_diff_piece(dynamic raw);
+
+  @protected
+  List<Highlight> dco_decode_list_highlight(dynamic raw);
+
+  @protected
+  List<HighlightEntry> dco_decode_list_highlight_entry(dynamic raw);
 
   @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
@@ -105,6 +161,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SkipGroup> dco_decode_list_skip_group(dynamic raw);
 
   @protected
+  List<TagCount> dco_decode_list_tag_count(dynamic raw);
+
+  @protected
+  List<TextRun> dco_decode_list_text_run(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -112,6 +174,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  ImportSummary? dco_decode_opt_box_autoadd_import_summary(dynamic raw);
 
   @protected
   PageDiff dco_decode_page_diff(dynamic raw);
@@ -127,6 +192,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProjectState dco_decode_project_state(dynamic raw);
+
+  @protected
+  ReaderPrefs dco_decode_reader_prefs(dynamic raw);
+
+  @protected
+  ReadingCounts dco_decode_reading_counts(dynamic raw);
+
+  @protected
+  ReadingEvent dco_decode_reading_event(dynamic raw);
+
+  @protected
+  ReadingView dco_decode_reading_view(dynamic raw);
+
+  @protected
+  SaveResult dco_decode_save_result(dynamic raw);
 
   @protected
   SavedFile dco_decode_saved_file(dynamic raw);
@@ -145,6 +225,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SpeedMode dco_decode_speed_mode(dynamic raw);
+
+  @protected
+  TagCount dco_decode_tag_count(dynamic raw);
+
+  @protected
+  TextRun dco_decode_text_run(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -167,10 +253,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<ReadingEvent> sse_decode_StreamSink_reading_event_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
   AppSettings sse_decode_app_settings(SseDeserializer deserializer);
+
+  @protected
+  Article sse_decode_article(SseDeserializer deserializer);
+
+  @protected
+  ArticleBlock sse_decode_article_block(SseDeserializer deserializer);
+
+  @protected
+  ArticleContent sse_decode_article_content(SseDeserializer deserializer);
+
+  @protected
+  ArticleSort sse_decode_article_sort(SseDeserializer deserializer);
+
+  @protected
+  ArticleState sse_decode_article_state(SseDeserializer deserializer);
+
+  @protected
+  BlockKind sse_decode_block_kind(SseDeserializer deserializer);
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
@@ -192,6 +301,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  ImportSummary sse_decode_box_autoadd_import_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReaderPrefs sse_decode_box_autoadd_reader_prefs(SseDeserializer deserializer);
+
+  @protected
+  BrowserSaving sse_decode_browser_saving(SseDeserializer deserializer);
+
+  @protected
   ChangeReport sse_decode_change_report(SseDeserializer deserializer);
 
   @protected
@@ -207,19 +327,47 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiffPiece sse_decode_diff_piece(SseDeserializer deserializer);
 
   @protected
+  double sse_decode_f_64(SseDeserializer deserializer);
+
+  @protected
+  Highlight sse_decode_highlight(SseDeserializer deserializer);
+
+  @protected
+  HighlightEntry sse_decode_highlight_entry(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  ImportSummary sse_decode_import_summary(SseDeserializer deserializer);
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<Article> sse_decode_list_article(SseDeserializer deserializer);
+
+  @protected
+  List<ArticleBlock> sse_decode_list_article_block(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ChangedFile> sse_decode_list_changed_file(SseDeserializer deserializer);
 
   @protected
   List<DiffPiece> sse_decode_list_diff_piece(SseDeserializer deserializer);
+
+  @protected
+  List<Highlight> sse_decode_list_highlight(SseDeserializer deserializer);
+
+  @protected
+  List<HighlightEntry> sse_decode_list_highlight_entry(
+    SseDeserializer deserializer,
+  );
 
   @protected
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
@@ -243,6 +391,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SkipGroup> sse_decode_list_skip_group(SseDeserializer deserializer);
 
   @protected
+  List<TagCount> sse_decode_list_tag_count(SseDeserializer deserializer);
+
+  @protected
+  List<TextRun> sse_decode_list_text_run(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -252,6 +406,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  ImportSummary? sse_decode_opt_box_autoadd_import_summary(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PageDiff sse_decode_page_diff(SseDeserializer deserializer);
@@ -267,6 +426,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProjectState sse_decode_project_state(SseDeserializer deserializer);
+
+  @protected
+  ReaderPrefs sse_decode_reader_prefs(SseDeserializer deserializer);
+
+  @protected
+  ReadingCounts sse_decode_reading_counts(SseDeserializer deserializer);
+
+  @protected
+  ReadingEvent sse_decode_reading_event(SseDeserializer deserializer);
+
+  @protected
+  ReadingView sse_decode_reading_view(SseDeserializer deserializer);
+
+  @protected
+  SaveResult sse_decode_save_result(SseDeserializer deserializer);
 
   @protected
   SavedFile sse_decode_saved_file(SseDeserializer deserializer);
@@ -285,6 +459,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SpeedMode sse_decode_speed_mode(SseDeserializer deserializer);
+
+  @protected
+  TagCount sse_decode_tag_count(SseDeserializer deserializer);
+
+  @protected
+  TextRun sse_decode_text_run(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -311,10 +491,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_reading_event_Sse(
+    RustStreamSink<ReadingEvent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
   void sse_encode_app_settings(AppSettings self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_article(Article self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_article_block(ArticleBlock self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_article_content(
+    ArticleContent self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_article_sort(ArticleSort self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_article_state(ArticleState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_block_kind(BlockKind self, SseSerializer serializer);
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
@@ -344,6 +551,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_import_summary(
+    ImportSummary self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_reader_prefs(
+    ReaderPrefs self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_browser_saving(BrowserSaving self, SseSerializer serializer);
+
+  @protected
   void sse_encode_change_report(ChangeReport self, SseSerializer serializer);
 
   @protected
@@ -359,13 +581,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_diff_piece(DiffPiece self, SseSerializer serializer);
 
   @protected
+  void sse_encode_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_highlight(Highlight self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_highlight_entry(
+    HighlightEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_import_summary(ImportSummary self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_article(List<Article> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_article_block(
+    List<ArticleBlock> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_changed_file(
@@ -376,6 +622,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_diff_piece(
     List<DiffPiece> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_highlight(
+    List<Highlight> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_highlight_entry(
+    List<HighlightEntry> self,
     SseSerializer serializer,
   );
 
@@ -419,6 +677,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_tag_count(List<TagCount> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_text_run(List<TextRun> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -430,6 +694,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_import_summary(
+    ImportSummary? self,
     SseSerializer serializer,
   );
 
@@ -452,6 +722,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_project_state(ProjectState self, SseSerializer serializer);
 
   @protected
+  void sse_encode_reader_prefs(ReaderPrefs self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_reading_counts(ReadingCounts self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_reading_event(ReadingEvent self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_reading_view(ReadingView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_save_result(SaveResult self, SseSerializer serializer);
+
+  @protected
   void sse_encode_saved_file(SavedFile self, SseSerializer serializer);
 
   @protected
@@ -468,6 +753,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_speed_mode(SpeedMode self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tag_count(TagCount self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_text_run(TextRun self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

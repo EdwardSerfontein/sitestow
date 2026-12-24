@@ -7,6 +7,7 @@ import 'package:local_notifier/local_notifier.dart';
 import 'package:windows_taskbar/windows_taskbar.dart';
 
 import 'format.dart';
+import 'reading_state.dart';
 import 'rust/api/app.dart' as core;
 import 'rust/api/types.dart';
 
@@ -75,6 +76,24 @@ class AppState extends ChangeNotifier {
   String? clipboardOffer;
   String? _lastClipboard;
 
+  /// The reading list (saved articles).
+  final ReadingState reading = ReadingState();
+
+  /// The window shows the reading list instead of the website copies.
+  bool readingMode = false;
+
+  void setReadingMode(bool on) {
+    if (readingMode == on) return;
+    readingMode = on;
+    searchQuery = '';
+    searchResults = null;
+    articleResults = null;
+    notifyListeners();
+  }
+
+  /// Articles found by the same search.
+  List<Article>? articleResults;
+
   /// Searching all copies: the query, and its results once they arrive.
   String searchQuery = '';
   List<SearchHit>? searchResults;
@@ -85,6 +104,7 @@ class AppState extends ChangeNotifier {
   Future<void> start() async {
     settings = await core.initCore();
     browser = core.browserName();
+    await reading.start();
     _sub = core.watchProgress().listen(_onProgress);
     await refresh();
     if (projects.isNotEmpty) select(projects.first.id);
@@ -106,6 +126,7 @@ class AppState extends ChangeNotifier {
     _scheduleTimer?.cancel();
     _searchDebounce?.cancel();
     _lifecycle?.dispose();
+    reading.dispose();
     super.dispose();
   }
 
@@ -140,7 +161,8 @@ class AppState extends ChangeNotifier {
         !text.contains(RegExp(r'\s')) &&
         uri.host != '127.0.0.1';
     if (!isWeb) return;
-    final known = projects.any((p) => p.startUrls.any((u) => u == text || u == '$text/'));
+    final known = projects.any((p) => p.startUrls.any((u) => u == text || u == '$text/')) ||
+        reading.articles.any((a) => a.url == text);
     if (known) return;
     clipboardOffer = text;
     notifyListeners();
@@ -158,6 +180,7 @@ class AppState extends ChangeNotifier {
     _searchDebounce?.cancel();
     if (query.trim().isEmpty) {
       searchResults = null;
+      articleResults = null;
       searching = false;
       notifyListeners();
       return;
@@ -168,11 +191,17 @@ class AppState extends ChangeNotifier {
       final seq = ++_searchSeq;
       try {
         final hits = await core.searchCopies(query: query, limit: 200);
+        List<Article> articles = const [];
+        try {
+          articles = await core.readingList(view: ReadingView.all, query: query, sort: ArticleSort.newest);
+        } catch (_) {}
         if (seq != _searchSeq) return;
         searchResults = hits;
+        articleResults = articles;
       } catch (_) {
         if (seq != _searchSeq) return;
         searchResults = const [];
+        articleResults = const [];
       }
       searching = false;
       notifyListeners();
@@ -205,6 +234,7 @@ class AppState extends ChangeNotifier {
     if (searchQuery.isNotEmpty) {
       searchQuery = '';
       searchResults = null;
+      articleResults = null;
     }
     selectedId = id;
     details = null;

@@ -176,3 +176,172 @@ Future<void> openUrl({required String url}) =>
 
 bool pathExists({required String path}) =>
     RustLib.instance.api.crateApiAppPathExists(path: path);
+
+/// Start the reading list (and the local server the browser bookmark saves through).
+Future<void> readingStart() => RustLib.instance.api.crateApiAppReadingStart();
+
+/// Live news of articles being saved.
+Stream<ReadingEvent> watchReading() =>
+    RustLib.instance.api.crateApiAppWatchReading();
+
+/// The articles in a view (or, with a search, every article that matches, best first).
+Future<List<Article>> readingList({
+  required ReadingView view,
+  String? tag,
+  required String query,
+  required ArticleSort sort,
+}) => RustLib.instance.api.crateApiAppReadingList(
+  view: view,
+  tag: tag,
+  query: query,
+  sort: sort,
+);
+
+Future<ReadingCounts> readingCounts() =>
+    RustLib.instance.api.crateApiAppReadingCounts();
+
+/// Save an article. Returns it (still saving) and whether it is new to the list.
+Future<SaveResult> saveArticle({
+  required String url,
+  required List<String> tags,
+}) => RustLib.instance.api.crateApiAppSaveArticle(url: url, tags: tags);
+
+/// Fetch an article again, optionally opening it in the browser first (for sites that
+/// build their pages with scripts).
+Future<void> resaveArticle({
+  required PlatformInt64 id,
+  required bool useBrowser,
+}) => RustLib.instance.api.crateApiAppResaveArticle(
+  id: id,
+  useBrowser: useBrowser,
+);
+
+Future<Article> getArticle({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiAppGetArticle(id: id);
+
+Future<ArticleContent> articleContent({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiAppArticleContent(id: id);
+
+Future<void> setArticleArchived({
+  required PlatformInt64 id,
+  required bool archived,
+}) => RustLib.instance.api.crateApiAppSetArticleArchived(
+  id: id,
+  archived: archived,
+);
+
+Future<void> setArticleFavourite({
+  required PlatformInt64 id,
+  required bool favourite,
+}) => RustLib.instance.api.crateApiAppSetArticleFavourite(
+  id: id,
+  favourite: favourite,
+);
+
+Future<void> setArticleTags({
+  required PlatformInt64 id,
+  required List<String> tags,
+}) => RustLib.instance.api.crateApiAppSetArticleTags(id: id, tags: tags);
+
+Future<void> setArticleProgress({
+  required PlatformInt64 id,
+  required double progress,
+}) => RustLib.instance.api.crateApiAppSetArticleProgress(
+  id: id,
+  progress: progress,
+);
+
+Future<void> renameTag({required String from, required String to}) =>
+    RustLib.instance.api.crateApiAppRenameTag(from: from, to: to);
+
+Future<void> deleteArticle({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiAppDeleteArticle(id: id);
+
+Future<Highlight> addHighlight({
+  required PlatformInt64 articleId,
+  required int startBlock,
+  required int startOffset,
+  required int endBlock,
+  required int endOffset,
+  required String text,
+  required int color,
+  required String note,
+}) => RustLib.instance.api.crateApiAppAddHighlight(
+  articleId: articleId,
+  startBlock: startBlock,
+  startOffset: startOffset,
+  endBlock: endBlock,
+  endOffset: endOffset,
+  text: text,
+  color: color,
+  note: note,
+);
+
+Future<Highlight> updateHighlight({
+  required PlatformInt64 id,
+  required String note,
+  required int color,
+}) => RustLib.instance.api.crateApiAppUpdateHighlight(
+  id: id,
+  note: note,
+  color: color,
+);
+
+Future<void> deleteHighlight({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiAppDeleteHighlight(id: id);
+
+Future<List<HighlightEntry>> allHighlights({required String query}) =>
+    RustLib.instance.api.crateApiAppAllHighlights(query: query);
+
+/// Save highlights (of one article, or all) as a Markdown file the user picks.
+Future<String?> exportHighlights({PlatformInt64? articleId}) =>
+    RustLib.instance.api.crateApiAppExportHighlights(articleId: articleId);
+
+/// Put articles in an EPUB e-book the user saves. Returns its path, or None if cancelled.
+Future<String?> exportEpub({required Int64List ids, required String title}) =>
+    RustLib.instance.api.crateApiAppExportEpub(ids: ids, title: title);
+
+/// Import links from Pocket, Instapaper, Omnivore, Wallabag, browser bookmarks or any
+/// file of web addresses. None if the user cancelled.
+Future<ImportSummary?> importReadingList() =>
+    RustLib.instance.api.crateApiAppImportReadingList();
+
+/// Open the article as a web page in the browser (served from this computer).
+Future<void> openArticleInBrowser({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiAppOpenArticleInBrowser(id: id);
+
+Future<void> readingSignInStart({required String url}) =>
+    RustLib.instance.api.crateApiAppReadingSignInStart(url: url);
+
+Future<int> readingSignInFinish() =>
+    RustLib.instance.api.crateApiAppReadingSignInFinish();
+
+Future<void> readingSignInCancel() =>
+    RustLib.instance.api.crateApiAppReadingSignInCancel();
+
+Future<List<String>> readingSignedInSites() =>
+    RustLib.instance.api.crateApiAppReadingSignedInSites();
+
+Future<void> readingForgetSignIn({required String site}) =>
+    RustLib.instance.api.crateApiAppReadingForgetSignIn(site: site);
+
+Future<ReaderPrefs> readerPrefs() =>
+    RustLib.instance.api.crateApiAppReaderPrefs();
+
+Future<void> saveReaderPrefs({required ReaderPrefs prefs}) =>
+    RustLib.instance.api.crateApiAppSaveReaderPrefs(prefs: prefs);
+
+/// Saving from the web browser: the bookmark, and a page that sets it up.
+Future<BrowserSaving> browserSaving() =>
+    RustLib.instance.api.crateApiAppBrowserSaving();
+
+/// Read an article aloud from a block on, with Windows' voice.
+Future<void> speakArticle({
+  required PlatformInt64 id,
+  required int fromBlock,
+}) =>
+    RustLib.instance.api.crateApiAppSpeakArticle(id: id, fromBlock: fromBlock);
+
+Future<void> stopSpeaking() => RustLib.instance.api.crateApiAppStopSpeaking();
+
+Future<bool> isSpeaking() => RustLib.instance.api.crateApiAppIsSpeaking();

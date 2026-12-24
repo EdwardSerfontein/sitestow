@@ -29,7 +29,7 @@ use super::util::{fnv64, human_size, now_secs};
 use crate::api::types::{CopyProgress, CopySettings, ProjectState, SavedFile, SpeedMode};
 
 pub const AGENT_NAME: &str = "Sitestow";
-const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 /// Pages and stylesheets are kept in memory for link processing; beyond this they're saved as-is.
 const MAX_PARSE_BYTES: u64 = 40 * 1024 * 1024;
 const MAX_RETRIES: u32 = 2;

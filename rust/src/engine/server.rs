@@ -15,6 +15,14 @@ static PORT: OnceLock<u16> = OnceLock::new();
 /// the current file when it didn't change, so an old page's links keep working.
 pub const OLD_PREFIX: &str = "_old/";
 
+/// The port Sitestow asks for first (saving from the browser relies on it).
+pub const USUAL_PORT: u16 = 47_311;
+
+/// The port, once the server runs.
+pub fn port() -> Option<u16> {
+    PORT.get().copied()
+}
+
 /// Finds a project's folder by its id.
 pub type FolderLookup = fn(i64) -> Option<PathBuf>;
 
@@ -23,7 +31,11 @@ pub fn ensure_started(lookup: FolderLookup) -> Result<u16> {
     if let Some(p) = PORT.get() {
         return Ok(*p);
     }
-    let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
+    // The usual port first, so the browser bookmark keeps working between runs.
+    let server = match tiny_http::Server::http(format!("127.0.0.1:{USUAL_PORT}")) {
+        Ok(s) => s,
+        Err(_) => tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?,
+    };
     let port = server.server_addr().to_ip().map(|a| a.port()).unwrap_or(0);
     let _ = PORT.set(port);
     std::thread::spawn(move || {
@@ -113,6 +125,9 @@ pub fn resolve(root: &Path, rest: &str) -> Option<PathBuf> {
 fn serve(request: tiny_http::Request, lookup: FolderLookup) -> Result<()> {
     let url = request.url().to_string();
     let trimmed = url.trim_start_matches('/');
+    if let Some(rest) = trimmed.strip_prefix("read/") {
+        return serve_reading(request, rest);
+    }
     let (id, rest) = trimmed.split_once('/').unwrap_or((trimmed, ""));
     let file = id.parse::<i64>().ok().and_then(lookup).and_then(|root| {
         if let Some(old) = rest.strip_prefix(OLD_PREFIX) {
@@ -147,6 +162,26 @@ fn serve(request: tiny_http::Request, lookup: FolderLookup) -> Result<()> {
         .with_header(tiny_http::Header::from_bytes("Content-Type", ctype.as_bytes()).unwrap())
         .with_header(tiny_http::Header::from_bytes("Cache-Control", "no-cache").unwrap());
     request.respond(resp)?;
+    Ok(())
+}
+
+fn serve_reading(request: tiny_http::Request, rest: &str) -> Result<()> {
+    let html = |s: &str| tiny_http::Header::from_bytes("Content-Type", s.as_bytes()).unwrap();
+    match super::reading::serve(rest) {
+        Ok(Ok((status, ctype, body))) => {
+            request.respond(tiny_http::Response::from_string(body).with_status_code(status).with_header(html(ctype)))?;
+        }
+        Ok(Err(file)) => {
+            let f = std::fs::File::open(&file)?;
+            let resp = tiny_http::Response::from_file(f)
+                .with_header(html(content_type(&file)))
+                .with_header(tiny_http::Header::from_bytes("Cache-Control", "no-cache").unwrap());
+            request.respond(resp)?;
+        }
+        Err(_) => {
+            request.respond(tiny_http::Response::from_string("Not found").with_status_code(404))?;
+        }
+    }
     Ok(())
 }
 

@@ -131,7 +131,7 @@ pub fn preview(text: &str, settings: &CopySettings) -> ScopePreview {
     }
 }
 
-fn lookup_folder(id: i64) -> Option<PathBuf> {
+pub fn lookup_folder(id: i64) -> Option<PathBuf> {
     get().ok()?.reg.lock().ok()?.folder_of(id)
 }
 

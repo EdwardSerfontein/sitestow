@@ -6,6 +6,8 @@ pub mod crawler;
 pub mod links;
 pub mod manager;
 pub mod names;
+pub mod reader;
+pub mod reading;
 pub mod registry;
 pub mod robots;
 pub mod scope;

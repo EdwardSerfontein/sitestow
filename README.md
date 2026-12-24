@@ -2,11 +2,40 @@
 
 Copy websites to your computer and read them offline. Sitestow saves a site's pages, images,
 styles, scripts and fonts, links them together so the copy browses like the original, and can
-update the copy later by fetching only what changed.
+update the copy later by fetching only what changed. Its reading list keeps single articles
+to read later, clean of ads and clutter.
 
 It is a Windows desktop app with a Flutter interface and a Rust engine. It needs no other
 programs; browser mode and sign-in use the Microsoft Edge that comes with Windows (or Google
 Chrome).
+
+## New in 1.2: the reading list
+
+Switch the sidebar to **Reading list** to save single articles to read later (a home for
+your Pocket list, now that Pocket has closed).
+
+- **Clean, offline reading.** Sitestow finds the article in the page (the same approach as
+  Firefox's Reader View), keeps its text, headings, lists, quotes, code and pictures, and drops
+  menus, ads and sidebars. Everything is saved on this computer.
+- **A reader made for reading:** serif or sans serif, text size, line spacing, width, and
+  light, sepia or dark colours. It remembers how far you got in each article.
+- **Highlights and notes.** Select text, right-click, choose Highlight (or Highlight with a
+  note). Change a highlight's colour or note by clicking it. The Highlights page lists every
+  highlight and note with a search, and exports them as Markdown.
+- **Unread, Favourites, Archive and tags**, sorted newest, oldest, quickest or longest read.
+- **Search everything you've saved,** including your highlights and notes. The Websites search
+  box now finds articles too.
+- **Save from your browser** with a "Save to Sitestow" bookmark, or save a copied address
+  from the clipboard offer.
+- **Pages built with scripts** are opened in a headless Edge or Chrome automatically, and
+  **sites you subscribe to** work after "Sign in to a site…". PDFs are saved as they are.
+- **Import** from Pocket, Instapaper, Omnivore, Wallabag, browser bookmarks or any file of web
+  addresses (CSV, HTML, JSON or ZIP exports). Archived and tagged articles stay that way.
+- **Put articles in an e-book (EPUB)** for an e-reader: one article or a whole list.
+- **Listen:** read an article aloud with Windows' own voice, from where you are.
+
+Articles are kept in `Documents\Sitestow\Reading list` (one folder per article, with a page
+that opens in any browser); the list itself is `%LOCALAPPDATA%\Sitestow\reading.db`.
 
 ## New in 1.1
 
@@ -92,8 +121,8 @@ powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
 ```
 
 The engine has unit tests and end-to-end tests. The end-to-end tests serve a small website on
-127.0.0.1, then copy, update, search, compare and export it. An integration test drives the real
-app through the 1.1 features.
+127.0.0.1, then copy, update, search, compare and export it. Integration tests drive the real
+app through the 1.1 features and the reading list.
 
 ```powershell
 cd rust
@@ -101,6 +130,8 @@ cargo test
 cargo run --release --example copy -- https://example.com C:\temp\copy site 2
 # browser mode:
 cargo run --release --example copy -- https://quotes.toscrape.com/js/ C:\temp\js section 1 0 continue browser
+# save articles to a throwaway reading list:
+$env:SITESTOW_HOME = "$env:TEMP\sitestow-read"; cargo run --release --example read_check -- https://paulgraham.com/greatwork.html
 cd ..
 $env:SITESTOW_HOME = "$env:TEMP\sitestow-it"; flutter test integration_test -d windows
 ```
@@ -117,6 +148,7 @@ holds one like a password.
 - WACZ (zipped web archive) export.
 - Import cookies from a `cookies.txt` file.
 - A "watch this page" mode that notifies you when a page changes.
+- Reading list: follow RSS feeds and newsletters into the list; send e-books to a Kindle by email.
 
 ## License
 

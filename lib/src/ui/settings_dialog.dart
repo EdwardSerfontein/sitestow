@@ -90,7 +90,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
               Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
               const SizedBox(height: 8),
             ],
-            Text('Sitestow 1.1 · free software under the GPL-3.0', style: theme.textTheme.bodySmall),
+            Text('Sitestow 1.2 · free software under the GPL-3.0', style: theme.textTheme.bodySmall),
             const SizedBox(height: 4),
             InkWell(
               onTap: () => core.openUrl(url: 'https://github.com/EdwardSerfontein/sitestow'),
