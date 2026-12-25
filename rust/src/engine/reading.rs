@@ -27,6 +27,8 @@ use super::reader::{self, SavedArticle};
 use super::util::{folder_name, now_secs};
 use crate::api::types::*;
 
+pub mod feeds;
+
 type Listener = Arc<dyn Fn(ReadingEvent) + Send + Sync>;
 
 const WORKERS: usize = 3;
@@ -121,6 +123,7 @@ fn open_db(path: &Path) -> Result<Connection> {
          );
          CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
     )?;
+    conn.execute_batch(feeds::SCHEMA)?;
     Ok(conn)
 }
 

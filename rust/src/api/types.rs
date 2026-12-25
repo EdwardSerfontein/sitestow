@@ -401,6 +401,21 @@ pub struct ReadingEvent {
     pub message: String,
 }
 
+/// A feed (RSS or Atom) whose new articles are saved to the reading list by themselves.
+#[derive(Debug, Clone)]
+pub struct FeedInfo {
+    pub id: i64,
+    pub url: String,
+    pub title: String,
+    /// The site the feed belongs to.
+    pub site: String,
+    /// Seconds since 1970.
+    pub last_checked: i64,
+    pub last_error: Option<String>,
+    /// Articles saved from it so far.
+    pub saved: u32,
+}
+
 #[derive(Debug, Clone)]
 pub struct ImportSummary {
     pub found: u32,

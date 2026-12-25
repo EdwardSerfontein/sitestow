@@ -180,6 +180,30 @@ bool pathExists({required String path}) =>
 /// Start the reading list (and the local server the browser bookmark saves through).
 Future<void> readingStart() => RustLib.instance.api.crateApiAppReadingStart();
 
+/// The feeds followed, by name.
+Future<List<FeedInfo>> readingFeeds() =>
+    RustLib.instance.api.crateApiAppReadingFeeds();
+
+/// Follow a feed, or a site or blog that announces one. Its newest few articles are saved now,
+/// later ones as they appear (checked every few hours while Sitestow is open).
+Future<FeedInfo> followFeed({required String url}) =>
+    RustLib.instance.api.crateApiAppFollowFeed(url: url);
+
+Future<void> unfollowFeed({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiAppUnfollowFeed(id: id);
+
+/// Look for new articles now (in one feed, or all). Returns how many were saved.
+Future<int> checkFeeds({PlatformInt64? id}) =>
+    RustLib.instance.api.crateApiAppCheckFeeds(id: id);
+
+/// Follow the feeds in an OPML file from another feed reader. Nothing is saved until they
+/// publish something new. Returns (feeds followed, feeds that failed); None if cancelled.
+Future<(int, List<String>)?> importFeeds() =>
+    RustLib.instance.api.crateApiAppImportFeeds();
+
+/// Save the followed feeds as an OPML file. Returns where, or None if cancelled.
+Future<String?> exportFeeds() => RustLib.instance.api.crateApiAppExportFeeds();
+
 /// Live news of articles being saved.
 Stream<ReadingEvent> watchReading() =>
     RustLib.instance.api.crateApiAppWatchReading();

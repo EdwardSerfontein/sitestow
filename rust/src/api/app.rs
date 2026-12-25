@@ -236,9 +236,70 @@ use crate::engine::reading;
 
 /// Start the reading list (and the local server the browser bookmark saves through).
 pub fn reading_start() -> Result<()> {
-    reading::get()?;
+    reading::get()?.start_feed_checks();
     crate::engine::server::ensure_started(manager::lookup_folder)?;
     Ok(())
+}
+
+// ------------------------------------------------------------------------------ feeds
+
+/// The feeds followed, by name.
+pub fn reading_feeds() -> Result<Vec<FeedInfo>> {
+    reading::get()?.feeds()
+}
+
+/// Follow a feed, or a site or blog that announces one. Its newest few articles are saved now,
+/// later ones as they appear (checked every few hours while Sitestow is open).
+pub fn follow_feed(url: String) -> Result<FeedInfo> {
+    reading::get()?.follow_feed(&url, reading::feeds::SAVE_ON_FOLLOW)
+}
+
+pub fn unfollow_feed(id: i64) -> Result<()> {
+    reading::get()?.unfollow_feed(id)
+}
+
+/// Look for new articles now (in one feed, or all). Returns how many were saved.
+pub fn check_feeds(id: Option<i64>) -> Result<u32> {
+    reading::get()?.check_feeds(id)
+}
+
+/// Follow the feeds in an OPML file from another feed reader. Nothing is saved until they
+/// publish something new. Returns (feeds followed, feeds that failed); None if cancelled.
+pub fn import_feeds() -> Result<Option<(u32, Vec<String>)>> {
+    let Some(path) = rfd::FileDialog::new()
+        .set_title("Import feeds")
+        .add_filter("Feed lists (OPML)", &["opml", "xml"])
+        .pick_file()
+    else {
+        return Ok(None);
+    };
+    let text = std::fs::read_to_string(&path)?;
+    let list = reading::feeds::parse_opml(&text)?;
+    let r = reading::get()?;
+    let mut followed = 0;
+    let mut failed = Vec::new();
+    for (title, url) in list {
+        match r.follow_feed(&url, 0) {
+            Ok(_) => followed += 1,
+            Err(_) => failed.push(if title.is_empty() { url } else { title }),
+        }
+    }
+    Ok(Some((followed, failed)))
+}
+
+/// Save the followed feeds as an OPML file. Returns where, or None if cancelled.
+pub fn export_feeds() -> Result<Option<String>> {
+    let Some(path) = rfd::FileDialog::new()
+        .set_title("Export feeds")
+        .set_file_name("Sitestow feeds.opml")
+        .add_filter("Feed list (OPML)", &["opml"])
+        .save_file()
+    else {
+        return Ok(None);
+    };
+    let feeds = reading::get()?.feeds()?;
+    std::fs::write(&path, reading::feeds::write_opml(&feeds))?;
+    Ok(Some(path.to_string_lossy().to_string()))
 }
 
 /// Live news of articles being saved.

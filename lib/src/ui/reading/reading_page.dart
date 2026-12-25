@@ -9,6 +9,7 @@ import '../../reading_state.dart';
 import '../../rust/api/app.dart' as core;
 import '../../rust/api/types.dart';
 import '../search_view.dart' show Snippet;
+import 'feeds_dialog.dart';
 import 'reader_view.dart';
 import 'reading_dialogs.dart';
 
@@ -61,6 +62,7 @@ class ReadingNav extends StatelessWidget {
             () => reading.setView(ReadingView.all)),
         item(Icons.format_quote_outlined, 'Highlights', c?.highlights, !searching && reading.showHighlights,
             reading.openHighlights),
+        item(Icons.rss_feed, 'Feeds…', null, false, () => showFeedsDialog(context, reading)),
         if (c != null && c.tags.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 16, 12, 6),
@@ -150,6 +152,8 @@ class ArticleList extends StatelessWidget {
           }
         case 'browser':
           if (context.mounted) await showBrowserSavingDialog(context);
+        case 'feeds':
+          if (context.mounted) await showFeedsDialog(context, reading);
         case 'signin':
           if (context.mounted) await showReadingSignInDialog(context);
         case 'epub':
@@ -217,6 +221,7 @@ class ArticleList extends StatelessWidget {
                 onSelected: (v) => _menu(context, v),
                 itemBuilder: (_) => [
                   const PopupMenuItem(value: 'browser', child: ListTile(leading: Icon(Icons.bookmark_add_outlined), title: Text('Save from your browser…'))),
+                  const PopupMenuItem(value: 'feeds', child: ListTile(leading: Icon(Icons.rss_feed), title: Text('Follow a site\'s feed…'))),
                   const PopupMenuItem(value: 'import', child: ListTile(leading: Icon(Icons.upload_file), title: Text('Import from Pocket, Instapaper…'))),
                   if (core.browserName() != null)
                     const PopupMenuItem(value: 'signin', child: ListTile(leading: Icon(Icons.login), title: Text('Sign in to a site…'))),

@@ -9,6 +9,21 @@ It is a Windows desktop app with a Flutter interface and a Rust engine. It needs
 programs; browser mode and sign-in use the Microsoft Edge that comes with Windows (or Google
 Chrome).
 
+## New in 1.3: follow feeds
+
+**Reading list → Feeds…** follows a blog, news site or newsletter. Paste the site's address
+(Sitestow finds its RSS or Atom feed) or the feed itself:
+
+- The newest three articles are saved straight away, and **new articles are saved by
+  themselves as they appear**, checked every 3 hours while Sitestow is open. They are
+  clean, offline copies like any saved article, tagged with the feed's name, so each feed is
+  one click away in the sidebar's Tags.
+- An article you have already saved (or archived) is left where it is; a feed that republishes
+  everything saves at most 10 articles per check.
+- **Import and export the list as OPML**, the format every feed reader uses (Feedly, Inoreader,
+  NetNewsWire, Thunderbird…). Imported feeds start with what they publish next.
+- Check one feed or all of them at any time; stop following without losing what was saved.
+
 ## New in 1.2: the reading list
 
 Switch the sidebar to **Reading list** to save single articles to read later (a home for
@@ -132,6 +147,8 @@ cargo run --release --example copy -- https://example.com C:\temp\copy site 2
 cargo run --release --example copy -- https://quotes.toscrape.com/js/ C:\temp\js section 1 0 continue browser
 # save articles to a throwaway reading list:
 $env:SITESTOW_HOME = "$env:TEMP\sitestow-read"; cargo run --release --example read_check -- https://paulgraham.com/greatwork.html
+# follow feeds in a throwaway reading list:
+$env:SITESTOW_HOME = "$env:TEMP\sitestow-feeds"; cargo run --release --example feeds_check -- https://blog.rust-lang.org/
 cd ..
 $env:SITESTOW_HOME = "$env:TEMP\sitestow-it"; flutter test integration_test -d windows
 ```
@@ -148,7 +165,7 @@ holds one like a password.
 - WACZ (zipped web archive) export.
 - Import cookies from a `cookies.txt` file.
 - A "watch this page" mode that notifies you when a page changes.
-- Reading list: follow RSS feeds and newsletters into the list; send e-books to a Kindle by email.
+- Reading list: send e-books to a Kindle by email; newsletters by email address.
 
 ## License
 
