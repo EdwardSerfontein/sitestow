@@ -125,7 +125,7 @@ class ReadingMain extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final open = reading.openId;
-    if (open != null) return ReaderView(key: ValueKey(open), reading: reading, articleId: open);
+    if (open != null) return ReaderView(key: ValueKey((open, reading.openSeq)), reading: reading, articleId: open);
     if (reading.showHighlights && reading.query.trim().isEmpty) return HighlightsPage(reading: reading);
     return ArticleList(reading: reading);
   }

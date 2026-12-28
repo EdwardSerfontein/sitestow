@@ -101,6 +101,26 @@ class AppState extends ChangeNotifier {
   Timer? _searchDebounce;
   int _searchSeq = 0;
 
+  /// Act on a `sitestow://article?id=<id>[&block=<n>][&find=<words>]` link (from Findstow)
+  /// among a launch's arguments: show that article in the reading list, at that spot.
+  void openLinks(List<String> args) {
+    for (final a in args) {
+      final t = a.trim();
+      if (!t.toLowerCase().startsWith('sitestow://')) continue;
+      final uri = Uri.tryParse(t);
+      final id = int.tryParse(uri?.queryParameters['id'] ?? '');
+      if (uri == null || uri.host != 'article' || id == null) continue;
+      final find = uri.queryParameters['find'];
+      setReadingMode(true);
+      reading.open(
+        id,
+        block: int.tryParse(uri.queryParameters['block'] ?? ''),
+        find: find == null || find.trim().isEmpty ? null : find,
+      );
+      return;
+    }
+  }
+
   Future<void> start() async {
     settings = await core.initCore();
     browser = core.browserName();

@@ -154,9 +154,33 @@ class _ReaderViewState extends State<ReaderView> {
     }
   }
 
+  /// The block that has the most of the words (all of them, first), or null.
+  static int? _blockWithWords(List<ArticleBlock> blocks, String words) {
+    final terms = words
+        .toLowerCase()
+        .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
+        .where((w) => w.isNotEmpty)
+        .toSet();
+    if (terms.isEmpty) return null;
+    int? best;
+    var bestCount = 0;
+    for (var i = 0; i < blocks.length; i++) {
+      final t = blockText(blocks[i]).toLowerCase();
+      final n = terms.where(t.contains).length;
+      if (n > bestCount) {
+        best = i;
+        bestCount = n;
+        if (n == terms.length) break;
+      }
+    }
+    return best;
+  }
+
   void _restorePosition(ArticleContent c) {
-    final jump = reading.jumpToBlock;
+    final words = reading.jumpToWords;
+    final jump = (words == null ? null : _blockWithWords(c.blocks, words)) ?? reading.jumpToBlock;
     reading.jumpToBlock = null;
+    reading.jumpToWords = null;
     // Pictures change the length as they load: place twice.
     void place() {
       if (!mounted || !_scroll.hasClients) return;

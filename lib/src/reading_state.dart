@@ -25,6 +25,9 @@ class ReadingState extends ChangeNotifier {
   /// The block to bring into view when the reader opens (from a highlight).
   int? jumpToBlock;
 
+  /// Words to scroll to when the reader opens (from Findstow); wins over jumpToBlock.
+  String? jumpToWords;
+
   ReaderPrefs prefs = const ReaderPrefs(
       fontSize: 19, serif: true, width: 720, theme: 0, lineHeight: 1.6, speechRate: 0);
 
@@ -129,15 +132,21 @@ class ReadingState extends ChangeNotifier {
     _searchDebounce = Timer(const Duration(milliseconds: 220), refresh);
   }
 
-  void open(int id, {int? block}) {
+  /// Bumped on every open, so asking for the open article again shows it afresh.
+  int openSeq = 0;
+
+  void open(int id, {int? block, String? find}) {
+    openSeq++;
     openId = id;
     jumpToBlock = block;
+    jumpToWords = find;
     notifyListeners();
   }
 
   void closeReader() {
     openId = null;
     jumpToBlock = null;
+    jumpToWords = null;
     refresh();
   }
 

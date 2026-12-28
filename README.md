@@ -9,6 +9,10 @@ It is a Windows desktop app with a Flutter interface and a Rust engine. It needs
 programs; browser mode and sign-in use the Microsoft Edge that comes with Windows (or Google
 Chrome).
 
+## Works with Findstow
+
+[Findstow](https://github.com/EdwardSerfontein/findstow) searches your reading list, its highlights and your copied sites together with the other Stow apps, and opens a result here at the exact spot through a `sitestow://` link. Sitestow now runs as one window: starting it again, or opening a link while it's open, brings the open window forward.
+
 ## New in 1.3: follow feeds
 
 **Reading list → Feeds…** follows a blog, news site or newsletter. Paste the site's address
