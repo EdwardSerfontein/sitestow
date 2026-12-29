@@ -10,7 +10,19 @@ import '../../format.dart';
 import '../../reading_state.dart';
 import '../../rust/api/app.dart' as core;
 import '../../rust/api/types.dart';
+import '../../stow_links.dart';
 import 'reading_dialogs.dart';
+
+Future<String?> _toProject(Article a, String text) => addToProject(
+      title: a.title,
+      from: a.site,
+      text: text,
+      // The first words lead back to the passage.
+      link: stowLink('sitestow://article', {
+        'id': '${a.id}',
+        if (text != a.excerpt) 'find': text.trim().split(RegExp(r'\s+')).take(8).join(' '),
+      }),
+    );
 
 /// Highlight colours: yellow, green, blue, pink.
 const highlightColors = [Color(0xFFFFE36E), Color(0xFFA8E6A1), Color(0xFF9FD3FF), Color(0xFFFFB3D1)];
@@ -304,7 +316,24 @@ class _ReaderViewState extends State<ReaderView> {
     }
   }
 
-  void _openLink(String url) => core.openUrl(url: url);
+  void _openLink(String url) {
+    core.openUrl(url: url);
+    // It opens in the browser as usual; a video can also be kept.
+    if (isVideoLink(url) && hasStowApp('Reelstow')) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Text('Opened in your browser'),
+        persist: false,
+        action: SnackBarAction(
+            label: 'Download with Reelstow', onPressed: () => _send(getWithReelstow(url))),
+      ));
+    }
+  }
+
+  Future<void> _send(Future<String?> sending) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final problem = await sending;
+    if (problem != null) messenger.showSnackBar(SnackBar(content: Text(problem)));
+  }
 
   // -------------------------------------------------------------- building
 
@@ -522,6 +551,23 @@ class _ReaderViewState extends State<ReaderView> {
                 _highlight(0, withNote: true);
               },
             ),
+            if (hasStowApp('Findstow'))
+              ContextMenuButtonItem(
+                label: 'Find in Findstow',
+                onPressed: () {
+                  state.hideToolbar();
+                  _send(findEverywhere(_selected));
+                },
+              ),
+            if (hasStowApp('Homestow'))
+              ContextMenuButtonItem(
+                label: 'Add to a project…',
+                onPressed: () {
+                  state.hideToolbar();
+                  final a = _content?.article;
+                  if (a != null) _send(_toProject(a, _selected));
+                },
+              ),
           ],
         ];
         return AdaptiveTextSelectionToolbar.buttonItems(anchors: state.contextMenuAnchors, buttonItems: items);
@@ -839,6 +885,9 @@ class _TopBar extends StatelessWidget {
                     case 'copy':
                       await Clipboard.setData(ClipboardData(text: a.url));
                       messenger.showSnackBar(const SnackBar(content: Text('Address copied')));
+                    case 'project':
+                      final problem = await _toProject(a, a.excerpt);
+                      if (problem != null) messenger.showSnackBar(SnackBar(content: Text(problem)));
                     case 'resave':
                       await reading.resave(a);
                     case 'resave-browser':
@@ -863,6 +912,8 @@ class _TopBar extends StatelessWidget {
                 const PopupMenuItem(value: 'browser', child: Text('Open in the web browser')),
                 const PopupMenuItem(value: 'folder', child: Text('Show its files')),
                 const PopupMenuItem(value: 'copy', child: Text('Copy the address')),
+                if (hasStowApp('Homestow'))
+                  const PopupMenuItem(value: 'project', child: Text('Add to a project…')),
                 const PopupMenuDivider(),
                 const PopupMenuItem(value: 'resave', child: Text('Save again')),
                 if (core.browserName() != null)

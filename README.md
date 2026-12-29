@@ -13,6 +13,12 @@ Chrome).
 
 [Findstow](https://github.com/EdwardSerfontein/findstow) searches your reading list, its highlights and your copied sites together with the other Stow apps, and opens a result here at the exact spot through a `sitestow://` link. Sitestow now runs as one window: starting it again, or opening a link while it's open, brings the open window forward.
 
+## New in 1.4: works with the other Stow apps
+
+- [Homestow](https://github.com/EdwardSerfontein/homestow) and Libstow can send an article here to save, with a `sitestow://save?url=` link.
+- Selected words in an article have **Find in Findstow** and **Add to a project** (in Homestow).
+- A link to a video offers **Download with Reelstow**.
+
 ## New in 1.3: follow feeds
 
 **Reading list → Feeds…** follows a blog, news site or newsletter. Paste the site's address

@@ -167,6 +167,7 @@ class ArticleList extends StatelessWidget {
           if (path != null) {
             messenger.showSnackBar(SnackBar(
               content: Text('Saved ${plural(ready.length.clamp(0, 200), 'article')} as an e-book'),
+              persist: false,
               action: SnackBarAction(label: 'Show', onPressed: () => core.revealPath(path: path)),
             ));
           }

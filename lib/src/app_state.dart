@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show ScaffoldMessengerState, SnackBar;
 import 'package:local_notifier/local_notifier.dart';
 import 'package:windows_taskbar/windows_taskbar.dart';
 
@@ -10,6 +11,7 @@ import 'format.dart';
 import 'reading_state.dart';
 import 'rust/api/app.dart' as core;
 import 'rust/api/types.dart';
+import 'stow_links.dart';
 
 bool isBusy(ProjectState s) =>
     s == ProjectState.copying || s == ProjectState.building;
@@ -101,9 +103,32 @@ class AppState extends ChangeNotifier {
   Timer? _searchDebounce;
   int _searchSeq = 0;
 
+  /// Shows messages from anywhere.
+  final messenger = GlobalKey<ScaffoldMessengerState>();
+
+  /// Save an article sent by another Stow app to the reading list.
+  Future<void> _saveSent(String url) async {
+    setReadingMode(true);
+    reading.closeReader();
+    String said;
+    try {
+      final r = await reading.save(url, const []);
+      said = r.isNew ? 'Saving $url' : 'You already have this article.';
+    } catch (e) {
+      said = 'This could not be saved: $e';
+    }
+    messenger.currentState?.showSnackBar(SnackBar(content: Text(said)));
+  }
+
   /// Act on a `sitestow://article?id=<id>[&block=<n>][&find=<words>]` link (from Findstow)
   /// among a launch's arguments: show that article in the reading list, at that spot.
+  /// `sitestow://save?url=<address>` saves an article instead.
   void openLinks(List<String> args) {
+    final url = args.map((a) => stowValue(a, 'sitestow://save', 'url')).nonNulls.firstOrNull;
+    if (url != null) {
+      if (isWebLink(url)) _saveSent(url);
+      return;
+    }
     for (final a in args) {
       final t = a.trim();
       if (!t.toLowerCase().startsWith('sitestow://')) continue;

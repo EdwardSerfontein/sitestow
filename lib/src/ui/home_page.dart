@@ -249,6 +249,7 @@ class _ClipboardOffer extends StatelessWidget {
                       final r = await state.reading.save(url, const []);
                       messenger.showSnackBar(SnackBar(
                         content: Text(r.isNew ? 'Saving the article to your reading list…' : 'Already in your reading list'),
+                        persist: false,
                         action: SnackBarAction(
                           label: 'Open',
                           onPressed: () {
