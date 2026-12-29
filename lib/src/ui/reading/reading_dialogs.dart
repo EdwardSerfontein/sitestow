@@ -323,6 +323,7 @@ Future<void> showSaveArticleDialog(BuildContext context, ReadingState reading, {
             Navigator.pop(context);
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(
               content: Text(r.isNew ? 'Saving the article…' : 'That article is already in your reading list'),
+              persist: false,
               action: SnackBarAction(label: 'Open', onPressed: () => reading.open(r.article.id)),
             ));
           } catch (e) {

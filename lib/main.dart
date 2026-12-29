@@ -30,6 +30,7 @@ class SitestowApp extends StatelessWidget {
     const seed = Color(0xFF0F9D7A);
     return MaterialApp(
       title: 'Sitestow',
+      scaffoldMessengerKey: state.messenger,
       debugShowCheckedModeBanner: false,
       themeMode: ThemeMode.system,
       theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: seed), useMaterial3: true),

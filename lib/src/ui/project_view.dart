@@ -220,6 +220,7 @@ class ProjectView extends StatelessWidget {
                                 if (path != null && context.mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                                     content: Text('Saved $path'),
+                                    persist: false,
                                     action: SnackBarAction(label: 'Show', onPressed: () => core.revealPath(path: path)),
                                   ));
                                 }
@@ -236,6 +237,7 @@ class ProjectView extends StatelessWidget {
                                 if (path != null && context.mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                                     content: Text('Saved $path. It opens in web-archive tools such as ReplayWeb.page.'),
+                                    persist: false,
                                     action: SnackBarAction(label: 'Show', onPressed: () => core.revealPath(path: path)),
                                   ));
                                 }
